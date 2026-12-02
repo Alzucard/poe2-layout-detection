@@ -1,5 +1,15 @@
 # PoE2 Layout Capture
 
+[![release](https://img.shields.io/github/v/release/Alzucard/poe2-layout-detection)](https://github.com/Alzucard/poe2-layout-detection/releases)
+[![downloads](https://img.shields.io/github/downloads/Alzucard/poe2-layout-detection/total)](https://github.com/Alzucard/poe2-layout-detection/releases)
+[![game](https://img.shields.io/badge/game-Path%20of%20Exile%202-8b0000)](https://pathofexile2.com)
+[![python](https://img.shields.io/badge/python-3.14-blue)](https://www.python.org/downloads/)
+![platform](https://img.shields.io/badge/platform-Windows-blue)
+[![tests](https://github.com/Alzucard/poe2-layout-detection/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Alzucard/poe2-layout-detection/actions/workflows/tests.yml)
+[![ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![license](https://img.shields.io/github/license/Alzucard/poe2-layout-detection)](LICENSE)
+[![issues](https://img.shields.io/github/issues/Alzucard/poe2-layout-detection)](https://github.com/Alzucard/poe2-layout-detection/issues)
+
 Records Path of Exile 2 zones while you play: the **layout** of the zone (from the Tab map), the **route you
 walked** and the **labels** shown on the map (Checkpoint, Waypoint, gates, bosses, ...). Each zone instance is
 saved as one run, and runs of the same zone are grouped into layouts.
@@ -229,7 +239,9 @@ With `training_frames.enabled`, the analysis keeps a raw frame of the zone video
 ```
 
 The code is the `poe2layout` package (`python -m poe2layout [capture|analyze]`); the tests in `tests/` use
-synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. GitHub Actions runs
+synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. They run in up to 8
+processes at once (pytest-xdist; more don't make it faster, as the stitching tests compete for memory then);
+`-n 0` runs them one after another, which is quicker for a single test file. GitHub Actions runs
 the tests and ruff on every push to `main` and `dev` (`.github/workflows/tests.yml`).
 
 ### Releases

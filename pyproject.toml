@@ -7,7 +7,7 @@ license = "MIT"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -n auto --maxprocesses 8 --dist worksteal"   # in parallel: see "Development" in the README
 pythonpath = [".", "tests"]
 
 [tool.ruff.lint.isort]

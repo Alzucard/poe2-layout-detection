@@ -1,3 +1,7 @@
+import os
+import time
+from pathlib import Path
+
 from poe2layout.gamelog import GameLog, ZoneEvent, find_client_log
 from poe2layout.zones import Instance
 
@@ -117,3 +121,88 @@ def test_text_after_the_seed_is_allowed(tmp_path):
     p.write_text(lines('Generating level 3 area "G1_2" with seed 5 (cached)', tag="[DEBUG Client 39372]")
                  + lines("[SCENE] Set Source [Clearfell]"), encoding="utf-8")
     assert GameLog(p).poll() == [ZoneEvent("Clearfell", Instance("G1_2", 5), 3)]
+
+
+def test_only_the_end_of_a_long_log_is_read(tmp_path):
+    p = tmp_path / "Client.txt"
+    p.write_text(enter("G1_1", 1, "The Riverbank") * 2 + "x" * 500 + "\n", encoding="utf-8")
+    assert GameLog(p, tail_bytes=200).poll() == []             # the zones are further back than the end we read
+
+
+def test_game_log_that_disappears_gives_no_events(tmp_path):
+    p = tmp_path / "Client.txt"
+    p.write_text(enter("G1_2", 5, "Clearfell"), encoding="utf-8")
+    log = GameLog(p)
+    p.unlink()                                                 # e.g. the game was uninstalled meanwhile
+    assert log.poll() == []
+
+
+def test_null_scene_keeps_the_level_being_generated(tmp_path):
+    p = tmp_path / "Client.txt"
+    p.write_text("", encoding="utf-8")
+    log = GameLog(p)
+    log.poll()
+    with open(p, "a", encoding="utf-8") as f:
+        f.write(lines('Generating level 4 area "G1_3" with seed 8', tag="[DEBUG Client 39372]"))
+        f.write(lines("[SCENE] Set Source [(null)]", "[SCENE] Set Source [Mud Burrow]"))
+    assert log.poll() == [ZoneEvent("Mud Burrow", Instance("G1_3", 8), 4)]
+
+
+def steam_with_libraries(tmp_path, monkeypatch, *libraries: Path) -> Path:
+    """A Steam folder that the registry points at, whose library list names the given library folders."""
+    import poe2layout.gamelog as gamelog
+    steam = tmp_path / "Steam"
+    (steam / "steamapps").mkdir(parents=True)
+    # Steam writes the paths with doubled backslashes: "path"		"D:\\SteamLibrary"
+    paths = "".join(f'\t"{i}"\n\t{{\n\t\t"path"\t\t"{str(lib).replace("\\", "\\\\")}"\n\t}}\n'
+                    for i, lib in enumerate(libraries))
+    (steam / "steamapps" / "libraryfolders.vdf").write_text(f'"libraryfolders"\n{{\n{paths}}}\n', encoding="utf-8")
+
+    class Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(gamelog.winreg, "OpenKey", lambda *a: Key())
+    monkeypatch.setattr(gamelog.winreg, "QueryValueEx", lambda key, name: (str(steam), 1))
+    return steam
+
+
+def client_log_in(library: Path, mtime: float) -> Path:
+    p = library / "steamapps" / "common" / "Path of Exile 2" / "logs" / "Client.txt"
+    p.parent.mkdir(parents=True)
+    p.write_text("", encoding="utf-8")
+    os.utime(p, (mtime, mtime))
+    return p
+
+
+FUTURE = time.time() + 10 ** 6                    # newer than a real Client.txt on this machine, so ours win
+
+
+def test_client_log_is_found_in_a_steam_library(tmp_path, monkeypatch):
+    library = tmp_path / "Games" / "SteamLibrary"
+    steam_with_libraries(tmp_path, monkeypatch, library)
+    expected = client_log_in(library, FUTURE)
+    assert find_client_log() == expected
+
+
+def test_newest_client_log_wins(tmp_path, monkeypatch):
+    old_library, new_library = tmp_path / "Old", tmp_path / "New"
+    steam = steam_with_libraries(tmp_path, monkeypatch, old_library, new_library)
+    client_log_in(steam, FUTURE)                   # Steam's own folder is a library too
+    client_log_in(old_library, FUTURE + 1)
+    newest = client_log_in(new_library, FUTURE + 2)
+    assert find_client_log() == newest
+
+
+def test_without_steam_in_the_registry_the_usual_folders_are_tried(monkeypatch):
+    import poe2layout.gamelog as gamelog
+
+    def no_steam(*args):
+        raise FileNotFoundError(r"Software\Valve\Steam")
+
+    monkeypatch.setattr(gamelog.winreg, "OpenKey", no_steam)
+    found = find_client_log()                       # no error: the default Steam and standalone folders are looked at
+    assert found is None or found.name == "Client.txt"

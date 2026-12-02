@@ -206,3 +206,61 @@ def test_config_that_cant_be_updated_still_gets_the_new_settings(tmp_path, monke
     cfg, problems = load_config(p)
     assert cfg.gui and p.read_bytes() == before
     assert any("couldn't be updated" in p and "locked" in p for p in problems)
+
+
+@pytest.mark.parametrize("data", [
+    {"poll_interval": 0},
+    {"poll_interval": -1},
+    {"analysis": {"ocr_every": 0}},
+    {"analysis": {"ocr_every": -1}},
+    {"analysis": {"keep_instances": -1}},
+    {"training_frames": {"jpeg_quality": 101}},
+    {"analysis": {"map_area": [[0, 0], [1, 0], [0.5]]}},
+    {"analysis": {"map_area": [[0, 0], [1, 0], [-0.1, 1]]}},
+    {"recorder": {"manual": False}, "hotkeys": {"pause": "ctrl+alt+q"}},   # only record may share a key then
+])
+def test_values_just_outside_the_limits_raise(data):
+    with pytest.raises(ConfigError):
+        config_from_dict(data)
+
+
+@pytest.mark.parametrize("data", [
+    {"recorder": {"fps": 0.2}},
+    {"analysis": {"keep_instances": 0}},
+    {"training_frames": {"jpeg_quality": 1}},
+    {"training_frames": {"jpeg_quality": 100}},
+    {"analysis": {"map_area": [[0, 0], [1, 0], [1, 1], [0, 1]]}},
+])
+def test_values_at_the_limits_are_allowed(data):
+    config_from_dict(data)
+
+
+def test_snapshots_are_kept_with_the_logs(tmp_path):
+    assert config_from_dict({"data_dir": str(tmp_path)})[0].snapshots_dir == tmp_path / "logs" / "snapshots"
+
+
+def test_config_with_a_section_that_is_not_an_object_is_not_rewritten(tmp_path):
+    p = tmp_path / "config.json"
+    before = write_json(p, {"recorder": 5})
+    with pytest.raises(ConfigError):
+        load_config(p)
+    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+
+
+@pytest.mark.parametrize("example", ["{broken", "[1, 2]"])
+def test_unusable_example_only_renames(tmp_path, example):
+    p, example_path = tmp_path / "config.json", tmp_path / "config.example.json"
+    write_json(p, {"analysis": {"collect_frames": True}})
+    example_path.write_text(example, encoding="utf-8")
+    cfg, _ = load_config(p, example_path)
+    assert cfg.training_frames.enabled
+    assert json.loads(p.read_text(encoding="utf-8")) == {"analysis": {}, "training_frames": {"enabled": True}}
+
+
+def test_updated_config_stays_readable(tmp_path):
+    p = tmp_path / "config.json"
+    write_json(p, {"data_dir": "D:/Spiele/Übung"})
+    load_config(p)
+    text = p.read_text(encoding="utf-8")
+    assert '"D:/Spiele/Übung"' in text                        # not \u00dc
+    assert text.startswith('{\n  "') and text.endswith("}\n")  # indented, one setting per line

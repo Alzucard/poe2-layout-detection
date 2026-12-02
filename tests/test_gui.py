@@ -254,12 +254,12 @@ def test_folder_button_fills_in_the_picked_folder(open_window, monkeypatch, key)
     assert setting(saved(window), key) == "E:/picked"
 
 
-def picker_open_for(window: Window, seconds: float, picked: str = "E:/picked"):
-    """A folder picker that stays open a while. Like the real one, it holds up its caller and handles the window's
-    events meanwhile."""
+def picker_open_for(window: Window, seconds: float, picked: str = "E:/picked", until=lambda: False):
+    """A folder picker that stays open a while (or until until() is true). Like the real one, it holds up its caller
+    and handles the window's events meanwhile."""
     def askdirectory(**_):
         end = time.monotonic() + seconds
-        while time.monotonic() < end:
+        while time.monotonic() < end and not until():
             window.root.update()
             time.sleep(0.01)
         return picked
@@ -270,7 +270,8 @@ def test_capture_goes_on_while_the_folder_picker_is_open(open_window, monkeypatc
     window = open_window()
     steps = []
     window.connect(FakeHotkey("ctrl+alt+q"), None, FakeHotkey("ctrl+alt+p"), lambda: steps.append(1))
-    monkeypatch.setattr(gui.filedialog, "askdirectory", picker_open_for(window, 0.7))
+    # (until: with the tests running in parallel, the 0.2 s timer can be late)
+    monkeypatch.setattr(gui.filedialog, "askdirectory", picker_open_for(window, 10, until=lambda: len(steps) >= 2))
     window.browse_buttons["runs_dir"].invoke()
     assert len(steps) >= 2                                 # one round of the capture loop every 0.2 s
     count = len(steps)
@@ -281,11 +282,14 @@ def test_capture_goes_on_while_the_folder_picker_is_open(open_window, monkeypatc
 def test_error_while_the_folder_picker_is_open_ends_the_capture(open_window, monkeypatch):
     window = open_window()
 
+    calls = []
+
     def broken_step():
+        calls.append(1)
         raise RuntimeError("detector gone")
 
     window.connect(FakeHotkey("ctrl+alt+q"), None, FakeHotkey("ctrl+alt+p"), broken_step)
-    monkeypatch.setattr(gui.filedialog, "askdirectory", picker_open_for(window, 0.3))
+    monkeypatch.setattr(gui.filedialog, "askdirectory", picker_open_for(window, 10, until=lambda: calls))
     window.browse_buttons["runs_dir"].invoke()             # Tk would only print the error
     with pytest.raises(RuntimeError, match="detector gone"):
         window.wait(0.05)                                  # so the capture loop gets it

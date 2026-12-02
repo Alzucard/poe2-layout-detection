@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 
 import cv2
@@ -11,19 +12,33 @@ from poe2layout.render import map_picture, render_run_images
 from poe2layout.stitcher import Stitcher
 from poe2layout.zones import Instance
 
+_stitched: dict[tuple, tuple[np.ndarray, Stitcher]] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _forget_stitched():
+    yield
+    _stitched.clear()                          # a few hundred MB of canvases
+
 
 def stitched(world, n=30, start=(500, 400)):
-    s = Stitcher()
-    for i in range(n):
-        s.add(frame_at(world, start[0] + 25 * i, start[1] + 12 * i))
-    return s
+    """A map of n frames walked from start. Stitching takes most of a test's time, so each map is made once and
+    every test gets its own copy. (The world is kept with it, so its id can't be reused by another world.)"""
+    key = (id(world), n, start)
+    if key not in _stitched:
+        s = Stitcher()
+        for i in range(n):
+            s.add(frame_at(world, start[0] + 25 * i, start[1] + 12 * i))
+        _stitched[key] = (world, s)
+    return copy.deepcopy(_stitched[key][1])
 
 
 def test_every_floor_is_saved(world, tmp_path):
     s = stitched(world, 40)
     s.add(np.zeros((1080, 1920, 3), np.uint8))               # stairs: the screen fades to black
+    floor2 = make_world(seed=5)
     for i in range(32):
-        s.add(frame_at(make_world(seed=5), 500 + 25 * i, 400 + 12 * i))
+        s.add(frame_at(floor2, 500 + 25 * i, 400 + 12 * i))
     s.finalize()
     lib = RunLibrary(tmp_path / "runs")
     res = lib.save("Temple of Kopec", s, Instance("G3_12", 1), "Ziggurat Encampment")

@@ -8,7 +8,7 @@ import pytest
 from test_gamelog import enter
 
 from poe2layout.app import analysis_text, status_events, status_line
-from poe2layout.config import Config
+from poe2layout.config import Config, RecorderConfig
 from poe2layout.detector import Detector
 from poe2layout.gamelog import ZoneEvent
 from poe2layout.hotkey import Hotkey
@@ -95,6 +95,48 @@ def test_detector_without_a_game_log(tmp_path):
     d = Detector(Config(client_log=str(tmp_path / "missing.txt")))
     d.run()                                                      # returns right away
     assert d.get_state()["status"] == "error" and "Client.txt" in d.get_state()["error"]
+
+
+def test_detector_reports_a_game_log_it_cannot_open(tmp_path, monkeypatch):
+    import poe2layout.detector as detector
+    p = tmp_path / "Client.txt"
+    p.write_text("", encoding="utf-8")
+
+    def locked(path):
+        raise PermissionError("Client.txt is locked")
+
+    monkeypatch.setattr(detector, "GameLog", locked)
+    d = Detector(Config(client_log=str(p)))
+    d.run()                                                      # returns right away
+    assert d.get_state()["status"] == "error" and "locked" in d.get_state()["error"]
+
+
+def test_detector_keeps_following_after_a_failed_read(tmp_path, monkeypatch):
+    import poe2layout.detector as detector
+    p = tmp_path / "Client.txt"
+    p.write_text("", encoding="utf-8")
+
+    class FlakyLog:
+        reads = 0
+
+        def __init__(self, path):
+            pass
+
+        def poll(self):
+            FlakyLog.reads += 1
+            if FlakyLog.reads == 1:
+                raise OSError("the disk went away for a moment")
+            return [A]
+
+    monkeypatch.setattr(detector, "GameLog", FlakyLog)
+    d = Detector(Config(client_log=str(p), poll_interval=0.01))
+    d.start()
+    try:
+        wait_for(d, error="the disk went away for a moment")
+        wait_for(d, status="in zone", zone="Clearfell", error=None)     # after the second's pause, read again
+    finally:
+        d.stop()
+        d.join(timeout=5)
 
 
 def test_analysis_text():
@@ -435,3 +477,163 @@ def test_with_a_broken_tcl_the_capture_runs_without_the_window(run_main, monkeyp
 
     monkeypatch.setattr(gui, "open_window", broken)
     assert run_main() == ["dpi", "capture without a window"]
+
+
+def test_capture_starts_every_part_and_stops_them(idle_capture, monkeypatch, tmp_path):
+    calls = []
+
+    def part(name):
+        class Part(Idle):
+            def start(self):
+                calls.append(f"{name} start")
+
+            def stop(self):
+                calls.append(f"{name} stop")
+        return Part
+
+    for name in ("Detector", "Analyzer", "ZoneRecorder", "Hotkey"):
+        monkeypatch.setattr(idle_capture, name, part(name))
+    idle_capture.capture(Config(data_dir=str(tmp_path)), FakeWindow())
+    assert sorted(calls) == sorted(["Detector start", "Analyzer start", "ZoneRecorder start", *["Hotkey start"] * 3,
+                                    "Detector stop", "ZoneRecorder stop", *["Hotkey stop"] * 3])
+    calls.clear()                                  # without manual recording there's no record hotkey
+    idle_capture.capture(Config(data_dir=str(tmp_path), recorder=RecorderConfig(manual=False)), FakeWindow())
+    assert calls.count("Hotkey start") == calls.count("Hotkey stop") == 2
+
+
+def test_status_line_changes_show_right_away_and_counters_every_5_s(idle_capture, monkeypatch, tmp_path):
+    rounds = [                     # (seconds, zone, frames)
+        (0.0, "Clearfell", 1),     # the first line: shown
+        (1.0, "Clearfell", 2),     # only a counter changed: not yet
+        (5.0, "Clearfell", 3),     # 5 s after the last one: shown
+        (6.0, "Grelwood", 3),      # another zone: shown right away
+        (7.0, "Grelwood", 4),      # only a counter, 1 s later: not yet
+        (13.0, "Grelwood", 5),     # 7 s later: shown
+        (20.0, "Grelwood", 5),     # the same line again: not shown, however long it's been
+    ]
+    now = [0]
+
+    class Detector(Idle):
+        def get_state(self):
+            return {"status": "in zone", "zone": rounds[now[0]][1]}
+
+    class Recorder(Idle):
+        def get_state(self):
+            return {"filming": True, "result": "filming", "frames": rounds[now[0]][2]}
+
+    class Window(FakeWindow):
+        def wait(self, seconds):
+            if not self.finished and now[0] < len(rounds) - 1:
+                now[0] += 1                        # the next round of the capture loop
+            else:
+                super().wait(seconds)              # Quit
+
+    monkeypatch.setattr(idle_capture, "Detector", Detector)
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", Recorder)
+    monkeypatch.setattr(idle_capture.time, "time", lambda: rounds[now[0]][0])
+    window = Window()
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window)
+    assert window.statuses == ["Clearfell: filming | 1 frames, 0.0 GB | analysis idle",
+                               "Clearfell: filming | 3 frames, 0.0 GB | analysis idle",
+                               "Grelwood: filming | 3 frames, 0.0 GB | analysis idle",
+                               "Grelwood: filming | 5 frames, 0.0 GB | analysis idle"]
+
+
+def test_ctrl_c_in_the_capture_still_analyzes_the_current_zone(idle_capture, monkeypatch, tmp_path):
+    finished = []
+
+    class Analyzer(Idle):
+        def finish(self):
+            finished.append(True)
+
+    def ctrl_c(seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(idle_capture, "Analyzer", Analyzer)
+    monkeypatch.setattr(idle_capture.time, "sleep", ctrl_c)
+    idle_capture.capture(Config(data_dir=str(tmp_path)))              # returns
+    assert finished == [True]
+
+
+def test_ctrl_c_while_the_last_video_is_closed_leaves_the_videos(idle_capture, monkeypatch, tmp_path):
+    calls = []
+
+    class StuckRecorder(Idle):
+        def is_alive(self):
+            return True
+
+    class Analyzer(Idle):
+        def finish(self):
+            calls.append("finish")
+
+        def stop(self):
+            calls.append("stop")
+
+    class Window(FakeWindow):
+        def wait(self, seconds):
+            if self.finished:
+                raise KeyboardInterrupt            # the second Ctrl+C
+            super().wait(seconds)
+
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", StuckRecorder)
+    monkeypatch.setattr(idle_capture, "Analyzer", Analyzer)
+    idle_capture.capture(Config(data_dir=str(tmp_path)), Window())    # returns
+    assert calls == ["stop"]                       # the videos stay for the next start
+
+
+@pytest.fixture
+def quiet_main(monkeypatch, tmp_path):
+    """app with main()'s logging setup, single-instance lock and DPI call faked, and a valid config."""
+    import poe2layout.app as app
+    from poe2layout.config import config_from_dict
+    cfg, _ = config_from_dict({"data_dir": str(tmp_path)})
+    monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
+    monkeypatch.setattr(app, "setup_logging", lambda *a: None)
+    monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
+    monkeypatch.setattr(app, "set_dpi_aware", lambda: None)
+    monkeypatch.setattr(app, "capture", lambda cfg, window=None: None)
+    return app, cfg
+
+
+def test_bad_config_exits_with_2(quiet_main, monkeypatch, capsys):
+    from poe2layout.config import ConfigError
+    app, _ = quiet_main
+
+    def bad():
+        raise ConfigError("monitor must be 1 or higher")
+
+    monkeypatch.setattr(app, "load_config", bad)
+    assert app.main() == 2
+    assert "config.json: monitor must be 1 or higher" in capsys.readouterr().out
+
+
+def test_second_copy_exits_with_1(quiet_main, monkeypatch):
+    from poe2layout.winapi import AlreadyRunning
+    app, _ = quiet_main
+
+    def taken():
+        raise AlreadyRunning("poe2layout is already running")
+
+    monkeypatch.setattr(app, "SingleInstance", taken)
+    assert app.main() == 1
+
+
+def test_config_problems_are_logged(quiet_main, monkeypatch, caplog):
+    app, cfg = quiet_main
+    monkeypatch.setattr(app, "load_config", lambda: (cfg, ["unknown setting 'bogus' in config.json - ignored"]))
+    caplog.set_level("WARNING", logger="poe2.app")
+    assert app.main() == 0
+    assert "unknown setting 'bogus' in config.json - ignored" in caplog.messages
+
+
+def test_capture_crash_is_logged_and_raised(quiet_main, monkeypatch, caplog):
+    app, _ = quiet_main
+
+    def crash(cfg, window=None):
+        raise RuntimeError("recorder exploded")
+
+    monkeypatch.setattr(app, "capture", crash)
+    caplog.set_level("ERROR", logger="poe2.app")
+    with pytest.raises(RuntimeError, match="recorder exploded"):
+        app.main()
+    assert "capture crashed" in caplog.messages
