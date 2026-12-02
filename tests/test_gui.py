@@ -10,7 +10,8 @@ from tkinter import ttk
 import pytest
 
 from poe2layout import gui
-from poe2layout.config import Config, ConfigError, load_config
+from poe2layout.config import Config, ConfigError
+from poe2layout.config import load_config as load_with_example
 from poe2layout.gui import FOLDERS, Window, plain_settings, save_config
 
 # a valid value other than the default for every setting in the window: (what gets typed or picked, value expected
@@ -100,6 +101,11 @@ def saved(window: Window) -> Config:
     cfg, problems = load_config(window.path)
     assert problems == []
     return cfg
+
+
+def load_config(path):
+    """config.json as Save wrote it (without the settings a start adds from config.example.json)."""
+    return load_with_example(path, example=path.with_name("no-example.json"))
 
 
 def test_plain_settings_lists_every_simple_value():

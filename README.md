@@ -40,9 +40,13 @@ which the Python installer includes unless you untick it; without it, the captur
 
 ## Settings
 
-Copy `config.example.json` to `config.json` and change what you need; every key you leave out keeps its
-default. `config.json` is your own file and is not in git. Unknown keys are reported in the log, wrong values
-stop the program with a message.
+Copy `config.example.json` to `config.json` and change what you need. `config.json` is your own file and is not
+in git. Unknown keys are reported in the log, wrong values stop the program with a message.
+
+At every start, settings that `config.json` lacks are added to it from `config.example.json` (so new settings
+show up after an update, like `gui`), and settings of older versions get their new name. The previous file is kept
+as `config.json.old`. To turn something off, set it (`"gui": false`) instead of deleting it: a deleted setting
+comes back on the next start.
 
 | Key | Default | Meaning |
 |-----|---------|---------|

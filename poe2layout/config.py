@@ -6,12 +6,16 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import typing
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
 
+from .files import write_text_atomic
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = PROJECT_ROOT / "config.json"
+EXAMPLE_PATH = PROJECT_ROOT / "config.example.json"     # the settings an older config.json lacks come from here
 ZONES_PATH = PROJECT_ROOT / "data" / "zones.json"       # reference data that ships with the program, read only
 VIDEO_CODECS = {"HFYU": ".avi", "FFV1": ".mkv"}         # HuffYUV is fast to write, FFV1 is about 20% smaller
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
@@ -179,8 +183,8 @@ def _build(cls, data: dict, prefix: str, problems: list[str]):
     return obj
 
 
-def _renamed(data: dict, problems: list[str]) -> dict:
-    """data with the first version's settings under their new names (each one gets reported, so it can be renamed)."""
+def _renamed(data: dict, renamed: list[str]) -> dict:
+    """data with the first version's settings under their new names (each one gets listed in renamed)."""
     analysis = data.get("analysis") if isinstance(data, dict) else None
     frames = (data.get("training_frames") or {}) if isinstance(data, dict) else None
     if not isinstance(analysis, dict) or not RENAMED.keys() & analysis.keys() or not isinstance(frames, dict):
@@ -189,14 +193,15 @@ def _renamed(data: dict, problems: list[str]) -> dict:
     for old, new in RENAMED.items():
         if old in analysis:
             frames.setdefault(new, analysis.pop(old))
-            problems.append(f"'analysis.{old}' is now 'training_frames.{new}' - rename it in config.json")
+            renamed.append(f"'analysis.{old}' is now 'training_frames.{new}'")
     return {**data, "analysis": analysis, "training_frames": frames}
 
 
 def config_from_dict(data: dict) -> tuple[Config, list[str]]:
     """Returns (config, problems worth a warning). Raises ConfigError for values we can't use."""
-    problems: list[str] = []
-    data = _renamed(data, problems)
+    renamed: list[str] = []
+    data = _renamed(data, renamed)
+    problems = [f"{r} - rename it in config.json" for r in renamed]
     cfg = _build(Config, data, "", problems)
     cfg.recorder.video_codec = cfg.recorder.video_codec.upper()
     cfg.log_level = {"WARN": "WARNING"}.get(cfg.log_level.upper(), cfg.log_level.upper())
@@ -204,12 +209,53 @@ def config_from_dict(data: dict) -> tuple[Config, list[str]]:
     return cfg, problems
 
 
-def load_config(path: Path = CONFIG_PATH) -> tuple[Config, list[str]]:
-    """Settings from config.json, or the defaults if there isn't one."""
+def _filled(data: dict, example: dict, prefix: str, added: list[str]) -> dict:
+    """data with the settings it lacks taken from example (each one gets listed in added), in the example's order;
+    data's own other keys follow."""
+    out = {}
+    for key, value in example.items():
+        if key not in data:
+            out[key] = value
+            added.append(prefix + key)
+        elif isinstance(data[key], dict) and isinstance(value, dict):
+            out[key] = _filled(data[key], value, prefix + key + ".", added)
+        else:
+            out[key] = data[key]
+    return {**out, **{key: value for key, value in data.items() if key not in out}}
+
+
+def _read_example(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_config(path: Path = CONFIG_PATH, example: Path = EXAMPLE_PATH) -> tuple[Config, list[str]]:
+    """Settings from config.json, or the defaults if there isn't one. A config.json of an older version gets
+    updated: the first version's settings renamed, and the settings it lacks added from config.example.json (so a
+    new setting like gui shows up). The previous file is kept as config.json.old."""
     if not path.exists():
         return Config(), []
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))    # -sig so files saved with a BOM work too
     except ValueError as e:
         raise ConfigError(f"{path.name} is not valid JSON: {e}") from e
-    return config_from_dict(data)
+    if not isinstance(data, dict):
+        return config_from_dict(data)                               # raises
+    renamed, added = [], []
+    upgraded = _filled(_renamed(data, renamed), _read_example(example), "", added)
+    cfg, problems = config_from_dict(upgraded)                      # a bad value raises before anything is written
+    if upgraded == data:
+        return cfg, problems
+    changes = "; ".join(renamed + ([f"added {', '.join(added)} from {example.name}"] if added else []))
+    old = path.with_name(path.name + ".old")
+    try:
+        shutil.copyfile(path, old)
+        write_text_atomic(path, json.dumps(upgraded, indent=2, ensure_ascii=False) + "\n")
+    except OSError as e:
+        problems.append(f"{path.name} is from an older version but couldn't be updated ({e}): {changes}")
+    else:
+        problems.append(f"updated {path.name} from an older version: {changes} - the previous one is {old.name}")
+    return cfg, problems

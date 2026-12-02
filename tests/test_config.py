@@ -136,3 +136,73 @@ def test_record_hotkey_may_share_a_key_when_recording_is_not_manual():
 def test_recording_is_started_by_hotkey_by_default():
     cfg, _ = config_from_dict({})
     assert cfg.recorder.manual is True and cfg.hotkeys.record == "ctrl+alt+r"
+
+
+# config.json of 1.0 (copied from its config.example.json, with two changes): it has no gui and no runs_dir
+CONFIG_1_0 = {"monitor": 2, "client_log": "", "poll_interval": 0.4, "data_dir": "", "log_level": "INFO",
+              "debug_snapshots": False, "my_note": "kept",
+              "hotkeys": {"quit": "ctrl+alt+q", "record": "ctrl+alt+r", "pause": "ctrl+alt+p"},
+              "recorder": {"fps": 5, "video_dir": "videos", "video_codec": "HFYU", "min_free_gb": 20, "manual": True},
+              "analysis": {"ocr_every": 1.0, "keep_instances": 2},
+              "training_frames": {"enabled": False, "every": 4.0, "max_mb": 3000, "jpeg_quality": 95}}
+EXAMPLE = PROJECT_ROOT / "config.example.json"
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return path.read_bytes()
+
+
+def test_config_of_an_older_version_gets_the_new_settings(tmp_path):
+    p = tmp_path / "config.json"
+    before = write_json(p, CONFIG_1_0)
+    cfg, problems = load_config(p)
+    assert cfg.gui and cfg.monitor == 2 and cfg.recorder.fps == 5        # the window shows up after the upgrade
+    saved = json.loads(p.read_text(encoding="utf-8"))
+    assert saved["gui"] is True and saved["runs_dir"] == "runs"
+    assert saved["monitor"] == 2 and saved["recorder"]["fps"] == 5 and saved["my_note"] == "kept"
+    assert (tmp_path / "config.json.old").read_bytes() == before
+    assert any("gui" in p and "runs_dir" in p and "config.json.old" in p for p in problems)
+    assert any("my_note" in p for p in problems)                         # still reported, not removed
+    assert load_config(p)[1] == ["unknown setting 'my_note' in config.json - ignored"]   # only updated once
+
+
+def test_settings_of_the_first_version_get_renamed_in_the_file(tmp_path):
+    p = tmp_path / "config.json"
+    write_json(p, {"analysis": {"collect_frames": True, "collect_every": 2.0}})
+    cfg, problems = load_config(p)
+    assert cfg.training_frames.enabled and cfg.training_frames.every == 2.0
+    saved = json.loads(p.read_text(encoding="utf-8"))
+    assert saved["training_frames"]["enabled"] is True and saved["training_frames"]["every"] == 2.0
+    assert "collect_frames" not in saved["analysis"] and "collect_every" not in saved["analysis"]
+    assert not any("rename it" in p for p in problems)
+
+
+def test_config_with_every_setting_is_left_alone(tmp_path):
+    p = tmp_path / "config.json"
+    before = write_json(p, {**json.loads(EXAMPLE.read_text(encoding="utf-8")), "gui": False})
+    cfg, problems = load_config(p)
+    assert not cfg.gui and problems == []                                # turned off stays off
+    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+
+
+def test_config_with_a_bad_value_is_not_rewritten(tmp_path):
+    p = tmp_path / "config.json"
+    before = write_json(p, {"recorder": {"fps": "fast"}})
+    with pytest.raises(ConfigError):
+        load_config(p)
+    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+
+
+def test_config_that_cant_be_updated_still_gets_the_new_settings(tmp_path, monkeypatch):
+    import poe2layout.config as config
+
+    def locked(path, text):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(config, "write_text_atomic", locked)
+    p = tmp_path / "config.json"
+    before = write_json(p, CONFIG_1_0)
+    cfg, problems = load_config(p)
+    assert cfg.gui and p.read_bytes() == before
+    assert any("couldn't be updated" in p and "locked" in p for p in problems)

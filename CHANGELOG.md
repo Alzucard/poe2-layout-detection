@@ -4,6 +4,12 @@ What changed in each release. Versions follow [SemVer](https://semver.org): `1.0
 features, `2.0.0` breaks old `config.json` settings or saved runs. New changes go under "Unreleased" until the
 next release (see "Releases" in the README).
 
+## Unreleased
+
+- A `config.json` of an older version gets updated at the start: the settings it lacks are added from
+  `config.example.json` (so the window of `gui` shows up after updating from 1.0), and settings of the first
+  version get their new name. The previous file is kept as `config.json.old`.
+
 ## 1.1.0 - 2026-12-02
 
 - `python -m poe2layout --version` shows the version, and the log names it at every start.
