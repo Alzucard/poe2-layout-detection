@@ -1,0 +1,47 @@
+name: Bug report
+description: Something doesn't work as described in the README
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `python -m poe2layout --version` (the log also names it at every start).
+      placeholder: poe2layout 1.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game client
+      options:
+        - Steam
+        - Standalone (Grinding Gear Games launcher)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and screen size
+      placeholder: Windows 11, 2560x1440, 125 % scaling
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        The lines around the problem from `logs/capture.log`. Please remove anything personal first
+        (your Windows user name in paths, character names).
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: Settings you changed
+      description: The settings in your `config.json` that differ from `config.example.json`.
+      render: json

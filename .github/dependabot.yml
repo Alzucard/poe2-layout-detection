@@ -1,0 +1,21 @@
+# Dependabot opens pull requests for new versions of the pinned packages and of the workflow's actions.
+# They go to dev, like all work; main only gets released versions.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      python-packages:               # one pull request for all of them, not one each
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

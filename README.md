@@ -242,7 +242,9 @@ The code is the `poe2layout` package (`python -m poe2layout [capture|analyze]`);
 synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. They run in up to 8
 processes at once (pytest-xdist; more don't make it faster, as the stitching tests compete for memory then);
 `-n 0` runs them one after another, which is quicker for a single test file. GitHub Actions runs
-the tests and ruff on every push to `main` and `dev` (`.github/workflows/tests.yml`).
+the tests and ruff on every push to `main` and `dev` and on every pull request (`.github/workflows/tests.yml`),
+and Dependabot opens a pull request to `dev` once a month when the pinned packages or actions have new versions.
+How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Releases
 

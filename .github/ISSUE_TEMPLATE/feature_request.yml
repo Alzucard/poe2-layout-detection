@@ -1,0 +1,16 @@
+name: Feature request
+description: An idea for something the program could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should the program do, and in which situation would it help you?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How you do it now
+      description: How you work around it today, if you do.
