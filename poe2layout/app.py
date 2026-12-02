@@ -116,8 +116,9 @@ def capture(cfg: Config, window: Window | None = None) -> None:
                 key.stop()
         recorder.stop()
         try:
-            closing_until = time.monotonic() + 10    # it closes the current video and hands it to the analysis
-            while recorder.is_alive() and time.monotonic() < closing_until:
+            # it closes the current video and hands it to the analysis, however long that takes (Ctrl+C or closing
+            # the window leaves it for the next start)
+            while recorder.is_alive() and not (window and window.leave_videos):
                 wait(0.1)                            # (the window keeps answering meanwhile)
         except KeyboardInterrupt:
             analyzer.stop()

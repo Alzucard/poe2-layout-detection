@@ -28,7 +28,12 @@ class Detector(StatefulThread):
         self._game_log: GameLog | None = None
 
     def run(self) -> None:
-        path = find_client_log(self.cfg.client_log)
+        try:
+            path = find_client_log(self.cfg.client_log)
+        except OSError as e:                           # Steam's library list or a candidate can't be read
+            log.exception("looking for the game log failed")
+            self._publish(status="error", error=str(e))
+            return
         if path is None:
             msg = "game log (Client.txt) not found - set client_log in config.json"
             log.error(msg)

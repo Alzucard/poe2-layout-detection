@@ -19,6 +19,7 @@ from .config import CONFIG_PATH, LOG_LEVELS, VIDEO_CODECS, Config, ConfigError, 
 
 CHOICES = {"log_level": LOG_LEVELS, "recorder.video_codec": tuple(VIDEO_CODECS)}
 FOLDERS = ("data_dir", "runs_dir", "recorder.video_dir")
+PATHS = (*FOLDERS, "client_log")
 TOS_WARNING = ("Filming every zone without a key press might be against the Path of Exile 2 Terms of Service.\n"
                "Keep 'recorder.manual' on to film only after pressing the record hotkey.")
 STEP_MS = 200          # how often the capture loop goes round while the folder picker holds it up
@@ -66,6 +67,8 @@ def save_config(path: Path, values: dict[str, object]) -> None:
 
 
 def _parse(text: str, hint: type, key: str):
+    if key in PATHS:                       # Explorer's "Copy as path" puts quotes around the path
+        return text.strip().strip('"').strip()
     try:
         return hint(text.strip()) if hint in (int, float) else text
     except ValueError:
@@ -80,15 +83,27 @@ class Window:
         self.leave_videos = False          # the window was closed after Quit: the videos still waiting are left
         self._step = None                  # one round of the capture loop (see connect)
         self._step_timer = None
-        self._step_error: BaseException | None = None   # what _step raised from the timer, for wait() to raise
+        self._callback_error: BaseException | None = None   # raised in a window callback, for wait() to raise
+        tk_root = root.nametowidget(".")
+        report = tk_root.report_callback_exception
+
+        def callback_failed(kind, error, tb):
+            if issubclass(kind, KeyboardInterrupt):     # Ctrl+C: Tk would only print it
+                self._callback_error = error
+            else:
+                report(kind, error, tb)
+
+        tk_root.report_callback_exception = callback_failed
         frame = ttk.Frame(root, padding=10)
         frame.grid(sticky="nsew")
         frame.columnconfigure(1, weight=1)
         root.columnconfigure(0, weight=1)
 
         # the controls: disabled until connect() gives them the hotkeys they press
-        self.status = ttk.Label(frame, text="starting")
-        self.status.grid(row=0, column=0, columnspan=3, sticky="w")
+        # width=1: the settings below set the window's width, and a long status line wraps instead of widening it
+        self.status = ttk.Label(frame, text="starting", width=1)
+        self.status.grid(row=0, column=0, columnspan=3, sticky="ew")
+        self.status.bind("<Configure>", lambda e: self.status.configure(wraplength=e.width))
         controls = ttk.Frame(frame)
         controls.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.buttons = {}
@@ -184,8 +199,8 @@ class Window:
             return
         try:
             self._step()
-        except BaseException as e:         # Ctrl+C too: Tk would only print it, wait() raises it in the capture loop
-            self._step_error = e
+        except BaseException as e:         # Tk would only print it, wait() raises it in the capture loop
+            self._callback_error = e
             return
         self._step_timer = self.root.after(STEP_MS, self._step_meanwhile)
 
@@ -212,8 +227,8 @@ class Window:
             except tk.TclError:                    # the window is gone
                 time.sleep(left)
                 return
-            if self._step_error:
-                error, self._step_error = self._step_error, None
+            if self._callback_error:
+                error, self._callback_error = self._callback_error, None
                 raise error
             time.sleep(min(left, 0.02))
 

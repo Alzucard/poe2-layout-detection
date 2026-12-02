@@ -42,6 +42,18 @@ def test_detector_logs_each_visit_once(caplog):
     assert "new instance" in entered[0] and "same instance as before" in entered[2]
 
 
+def test_detector_reports_a_failing_game_log_search(monkeypatch):
+    import poe2layout.detector as detector
+
+    def unreadable(configured):
+        raise PermissionError("libraryfolders.vdf")
+
+    monkeypatch.setattr(detector, "find_client_log", unreadable)
+    d = Detector(Config())
+    d.run()                                         # returns instead of ending the thread with a traceback
+    assert d.get_state()["status"] == "error" and "libraryfolders.vdf" in d.get_state()["error"]
+
+
 def test_detector_waits_for_the_first_zone(tmp_path):
     p = tmp_path / "Client.txt"
     p.write_text("", encoding="utf-8")
@@ -323,6 +335,41 @@ def test_window_keeps_answering_while_the_last_video_is_closed(idle_capture, mon
     window = FakeWindow()
     idle_capture.capture(Config(data_dir=str(tmp_path)), window)
     assert window.waits == ["capturing", "finishing", "finishing", "finishing"]
+
+
+def test_the_last_video_gets_analyzed_however_long_it_takes_to_close(idle_capture, monkeypatch, tmp_path):
+    events = []
+
+    class SlowRecorder(Idle):
+        rounds = 3
+
+        def is_alive(self):
+            self.rounds -= 1
+            if self.rounds < 0:
+                events.append("video handed over")
+            return self.rounds >= 0
+
+    class Analyzer(Idle):
+        def finish(self):
+            events.append("analysis told to finish")
+
+    clock = iter(range(0, 10 ** 6, 20))                # every look at the clock is 20 s later
+    monkeypatch.setattr(idle_capture.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", SlowRecorder)
+    monkeypatch.setattr(idle_capture, "Analyzer", Analyzer)
+    idle_capture.capture(Config(data_dir=str(tmp_path)), FakeWindow())
+    assert events == ["video handed over", "analysis told to finish"]
+
+
+def test_closing_the_window_stops_waiting_for_the_last_video(idle_capture, monkeypatch, tmp_path):
+    class StuckRecorder(Idle):
+        def is_alive(self):
+            return True
+
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", StuckRecorder)
+    window = FakeWindow(close_when_finishing=True)
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window)       # returns
+    assert window.waits == ["capturing", "finishing"]
 
 
 def test_closing_the_window_stops_the_analysis():

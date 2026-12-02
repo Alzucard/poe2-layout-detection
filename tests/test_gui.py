@@ -192,6 +192,13 @@ def test_file_changes_made_while_the_window_is_open_are_kept(open_window):
     assert file_contents(window) == {"poll_interval": 0.8, "monitor": 2}
 
 
+@pytest.mark.parametrize("key", [*FOLDERS, "client_log"])
+def test_pasted_paths_lose_their_quotes_and_spaces(open_window, key):
+    window = open_window()
+    enter(window, key, ' "D:\\poe2 data" ')               # Explorer's "Copy as path" adds the quotes
+    assert setting(saved(window), key) == "D:\\poe2 data"
+
+
 def test_folder_names_are_written_as_they_are(open_window):
     window = open_window()
     enter(window, "runs_dir", "D:/Läufe")
@@ -279,6 +286,18 @@ def test_error_while_the_folder_picker_is_open_ends_the_capture(open_window, mon
     window.wait(0.05)                                      # once
 
 
+def test_ctrl_c_in_a_window_callback_reaches_the_capture_loop(open_window, monkeypatch):
+    window = open_window()
+
+    def interrupted(**_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(gui.filedialog, "askdirectory", interrupted)
+    window.browse_buttons["runs_dir"].invoke()             # Tk would only print it
+    with pytest.raises(KeyboardInterrupt):
+        window.wait(0.05)
+
+
 def test_cancelled_folder_picker_keeps_the_folder(open_window, monkeypatch):
     window = open_window({"runs_dir": "D:/r"})
     monkeypatch.setattr(gui.filedialog, "askdirectory", lambda **_: "")
@@ -353,6 +372,16 @@ def test_status_line_is_shown(open_window):
     window = open_window()
     window.show_status("Clearfell: filming | 10 frames")
     assert window.status.cget("text") == "Clearfell: filming | 10 frames"
+
+
+def test_long_status_line_does_not_widen_the_window(open_window):
+    window = open_window()
+    window.root.update_idletasks()
+    width = window.root.winfo_reqwidth()
+    window.show_status("Clearfell: filming | 1234 frames, 12.3 GB | analyzing The Grelwood 100/1200 frames, "
+                       "2 waiting, 1 failed (see the log)")
+    window.root.update_idletasks()
+    assert window.root.winfo_reqwidth() == width
 
 
 def test_wait_keeps_the_window_working_and_takes_as_long_as_asked(open_window):
