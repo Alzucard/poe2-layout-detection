@@ -31,6 +31,12 @@ Stop with **Ctrl+C** in the console or **ctrl+alt+q** (works while the game has 
 any videos still waiting are analyzed before the program exits; press Ctrl+C again to skip that. Videos that were
 not analyzed stay in the video folder and are analyzed on the next start. Only one capture can run at a time.
 
+With `"gui": true` in `config.json`, a window is open during the capture: **Record**, **Pause** and **Quit**
+buttons that do the same as the hotkeys (closing the window is Quit too), the status line, and all settings.
+Save writes the settings you changed to `config.json`; they are used from the next start on. Closing the window
+while the last videos are analyzed leaves them for the next start, like a second Ctrl+C. The window needs Tcl/Tk,
+which the Python installer includes unless you untick it; without it, the capture runs without the window.
+
 ## Settings
 
 Copy `config.example.json` to `config.json` and change what you need; every key you leave out keeps its
@@ -42,9 +48,11 @@ stop the program with a message.
 | `monitor` | `1` | monitor the game runs on (1 = main) |
 | `client_log` | found automatically | path to `Path of Exile 2/logs/Client.txt` |
 | `poll_interval` | `0.4` | seconds between reads of the game log |
-| `data_dir` | project folder | where `runs/`, `logs/`, `dataset/`, `videos/` and `learned_exits.json` go |
+| `data_dir` | project folder | where `runs/`, `logs/`, `dataset/`, `videos/` and `learned_exits.json` go (`runs_dir` and `recorder.video_dir` can point elsewhere) |
+| `runs_dir` | `runs` | where the runs are saved (relative paths are inside `data_dir`) |
 | `log_level` | `INFO` | `DEBUG` logs every frame decision of the map stitching |
 | `debug_snapshots` | `false` | save frame + outline to `logs/snapshots` when tracking gets lost |
+| `gui` | `false` | show a window with buttons, the status line and the settings during the capture (see above) |
 | `hotkeys.quit` | `ctrl+alt+q` | hotkey that stops the capture (letters, digits, F1-F24) |
 | `hotkeys.record` | `ctrl+alt+r` | hotkey that starts and stops filming (unless `recorder.manual` is `false`) |
 | `hotkeys.pause` | `ctrl+alt+p` | hotkey that pauses filming and goes on with the same video |
@@ -52,7 +60,7 @@ stop the program with a message.
 | `recorder.video_dir` | `videos` | zone videos waiting for analysis (relative paths are inside `data_dir`) |
 | `recorder.video_codec` | `HFYU` | `HFYU` (fast to write) or `FFV1` (about 20% smaller, slower) |
 | `recorder.min_free_gb` | `20` | filming pauses when the video disk has less free space than this |
-| `recorder.manual` | `true` | only film between presses of `hotkeys.record`; `false` films every zone you enter |
+| `recorder.manual` | `true` | only film between presses of `hotkeys.record`; `false` films every zone you enter, which might be against the game's Terms of Service |
 | `analysis.ocr_every` | `1.0` | seconds of video between label reads |
 | `analysis.keep_instances` | `2` | analyzed instances kept in memory, so coming back to one continues its map |
 | `analysis.map_area` | built in | screen polygon the Tab map is read from (screen fractions) |

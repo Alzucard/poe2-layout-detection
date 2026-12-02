@@ -3,8 +3,10 @@
   "client_log": "",
   "poll_interval": 0.4,
   "data_dir": "",
+  "runs_dir": "runs",
   "log_level": "INFO",
   "debug_snapshots": false,
+  "gui": true,
   "hotkeys": {
     "quit": "ctrl+alt+q",
     "record": "ctrl+alt+r",

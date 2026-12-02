@@ -3,6 +3,7 @@ analysis of videos left in the video folder."""
 from __future__ import annotations
 
 import time
+from typing import TYPE_CHECKING
 
 from . import __version__
 from .analyzer import Analyzer
@@ -13,6 +14,9 @@ from .logs import get_logger, setup_logging, status_logger
 from .recorder import ZoneRecorder
 from .winapi import AlreadyRunning, SingleInstance, set_dpi_aware
 from .zones import ZoneData
+
+if TYPE_CHECKING:
+    from .gui import Window
 
 log = get_logger("app")
 STATUS_EVERY = 5.0         # seconds between status lines while only the counters change
@@ -54,9 +58,9 @@ def was_pressed(key: Hotkey | None) -> bool:
     return True
 
 
-def capture(cfg: Config) -> None:
-    """Film zone visits until Ctrl+C or the quit hotkey. The videos still waiting get analyzed before we exit."""
-    set_dpi_aware()
+def capture(cfg: Config, window: Window | None = None) -> None:
+    """Film zone visits until Ctrl+C or the quit hotkey. The videos still waiting get analyzed before we exit.
+    The window's buttons (when `gui` is on) press the same hotkeys. Call set_dpi_aware() first."""
     zones = ZoneData(learned_path=cfg.learned_exits_path)
     detector = Detector(cfg)
     analyzer = Analyzer(cfg, zones)
@@ -74,54 +78,76 @@ def capture(cfg: Config) -> None:
     log.info("%s pauses filming, and pressing it again goes on with the same video", pause.spec)
     status = status_logger()
     last_line, last_events, last_t = None, None, 0.0
+
+    def step() -> None:
+        """One round of the capture loop: the zone to the recorder, the hotkeys, and the status line."""
+        nonlocal last_line, last_events, last_t
+        ds = detector.get_state()
+        # the game log's instance (zone code + seed) lets a portal trip back continue the same map
+        recorder.set_zone(ds.get("zone"), ds.get("instance"))
+        if was_pressed(record):
+            recorder.toggle_recording()
+        if was_pressed(pause):
+            recorder.toggle_pause()
+        rs = recorder.get_state()
+        line, events = status_line(ds, rs, analyzer.get_state()), status_events(ds, rs)
+        now = time.time()
+        if line != last_line and (events != last_events or now - last_t >= STATUS_EVERY):
+            status.info(line)
+            last_line, last_events, last_t = line, events, now
+            if window:
+                window.show_status(line)
+
+    if window:
+        window.connect(hotkey, record, pause, step)
+    wait = window.wait if window else time.sleep
     try:
         while not hotkey.pressed.is_set():
-            ds = detector.get_state()
-            # the game log's instance (zone code + seed) lets a portal trip back continue the same map
-            recorder.set_zone(ds.get("zone"), ds.get("instance"))
-            if was_pressed(record):
-                recorder.toggle_recording()
-            if was_pressed(pause):
-                recorder.toggle_pause()
-            rs = recorder.get_state()
-            line, events = status_line(ds, rs, analyzer.get_state()), status_events(ds, rs)
-            now = time.time()
-            if line != last_line and (events != last_events or now - last_t >= STATUS_EVERY):
-                status.info(line)
-                last_line, last_events, last_t = line, events, now
-            time.sleep(0.2)
+            step()
+            wait(0.2)
     except KeyboardInterrupt:
         pass
     finally:
+        if window:
+            window.finishing()
         detector.stop()
         for key in hotkeys:
             if key:
                 key.stop()
         recorder.stop()
         try:
-            recorder.join(timeout=10)            # closes the current video and hands it to the analysis
+            closing_until = time.monotonic() + 10    # it closes the current video and hands it to the analysis
+            while recorder.is_alive() and time.monotonic() < closing_until:
+                wait(0.1)                            # (the window keeps answering meanwhile)
         except KeyboardInterrupt:
             analyzer.stop()
             log.info("stopping right away - the videos stay in the video folder and are analyzed on the next start")
         else:
-            finish_analysis(analyzer)
+            finish_analysis(analyzer, window)
 
 
-def finish_analysis(analyzer: Analyzer) -> None:
-    """Analyze the videos still waiting before we exit. A second Ctrl+C leaves them for the next start."""
+def finish_analysis(analyzer: Analyzer, window: Window | None = None) -> None:
+    """Analyze the videos still waiting before we exit. A second Ctrl+C, or closing the window, leaves them for the
+    next start."""
     analyzer.finish()
     an = analyzer.get_state()
     if an.get("status") == "analyzing" or an.get("queued"):
         log.info("stopping - analyzing the videos still waiting (Ctrl+C again leaves them for the next start)")
     status = status_logger()
+    wait = window.wait if window else lambda seconds: analyzer.join(timeout=seconds)
     try:
         last = 0.0
-        while analyzer.is_alive():
-            analyzer.join(timeout=0.5)
+        while analyzer.is_alive() and not (window and window.leave_videos):
+            wait(0.5)
             if time.time() - last >= STATUS_EVERY and analyzer.is_alive():
-                status.info(analysis_text(analyzer.get_state()))
+                text = analysis_text(analyzer.get_state())
+                status.info(text)
+                if window:
+                    window.show_status(f"{text} - closing the window leaves the waiting videos for the next start")
                 last = time.time()
     except KeyboardInterrupt:
+        pass
+    if analyzer.is_alive():
         analyzer.stop()
         log.info("analysis interrupted - the videos stay in the video folder and are analyzed on the next start")
 
@@ -136,6 +162,21 @@ def analyze_leftovers(cfg: Config) -> None:
     finish_analysis(analyzer)
 
 
+def open_gui(cfg: Config) -> Window | None:
+    """The window of `gui`, or None when this Python can't show one (the capture runs without it then)."""
+    try:
+        import tkinter  # only loaded here: the capture itself doesn't need it
+    except ImportError as e:
+        log.warning("no window: this Python has no tkinter (%s) - it comes with the Python installer's Tcl/Tk", e)
+        return None
+    from .gui import open_window
+    try:
+        return open_window(cfg)
+    except tkinter.TclError as e:
+        log.warning("no window: Tcl/Tk doesn't work (%s) - reinstalling Python with Tcl/Tk may help", e)
+        return None
+
+
 def main(command: str = "capture") -> int:
     try:
         cfg, problems = load_config()
@@ -146,12 +187,16 @@ def main(command: str = "capture") -> int:
     log.info("poe2layout %s", __version__)
     for problem in problems:
         log.warning(problem)
+    window = None
     try:
         with SingleInstance():
             if command == "analyze":
                 analyze_leftovers(cfg)
             else:
-                capture(cfg)
+                set_dpi_aware()                      # before the window, so it's sharp on scaled displays too
+                if cfg.gui:
+                    window = open_gui(cfg)
+                capture(cfg, window)
     except AlreadyRunning as e:
         log.error("not started: %s", e)
         return 1
@@ -161,5 +206,7 @@ def main(command: str = "capture") -> int:
         log.exception("capture crashed")
         raise
     finally:
+        if window:
+            window.close()
         log.info("stopped")
     return 0

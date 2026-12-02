@@ -34,10 +34,10 @@ def test_video_becomes_a_saved_run(analyzer, world):
     an, cfg = analyzer
     video = film(cfg.video_dir, world, (500, 400), 34)
     an.analyze(video)
-    folder = cfg.runs_dir / "Clearfell" / INSTANCE.id
+    folder = cfg.runs_root / "Clearfell" / INSTANCE.id
     meta = read_json(folder / "meta.json")
     assert meta["frames"] == 34 and meta["came_from"] == "Clearfell Encampment"
-    assert read_json(cfg.runs_dir / "Clearfell" / "layouts.json")[INSTANCE.id]["layout"] == "A"
+    assert read_json(cfg.runs_root / "Clearfell" / "layouts.json")[INSTANCE.id]["layout"] == "A"
     assert list(cfg.video_dir.iterdir()) == []                  # the video and visit file are deleted
     assert ("Clearfell", INSTANCE) in an._parked
 
@@ -47,7 +47,7 @@ def test_coming_back_continues_the_map(analyzer, world):
     an.analyze(film(cfg.video_dir, world, (500, 400), 34))
     # back through a portal: the second video carries on where the first one ended
     an.analyze(film(cfg.video_dir, world, (500 + 25 * 30, 400 + 12 * 30), 20, came_from="Clearfell"))
-    meta = read_json(cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json")
+    meta = read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")
     assert meta["frames"] == 54
     assert meta["came_from"] == "Clearfell Encampment"           # still the way you first came in
 
@@ -165,7 +165,7 @@ def test_cut_off_video(analyzer, world):
     assert video.exists()
     visit.write_text(visit_lines(40), encoding="utf-8")             # only a few lost, so it still gets analyzed
     an.analyze(video)
-    assert read_json(cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json")["frames"] == 34
+    assert read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")["frames"] == 34
 
 
 def test_failed_video_keeps_the_parked_map(analyzer, world):
@@ -188,7 +188,7 @@ def test_other_screen_size_starts_a_new_map(analyzer, world):
         x, y = 500 + 25 * i, 400 + 12 * i
         v.write(np.ascontiguousarray(small[y:y + 900, x:x + 1600]), 2000.0 + i / 2)
     an.analyze(v.close())
-    meta = read_json(cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json")
+    meta = read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")
     assert meta["screen"] == [1920, 1080]           # the first, bigger map is kept and not mixed with the small one
 
 
@@ -201,7 +201,7 @@ def test_label_reading_error_keeps_the_run(analyzer, world):
 
     an.reader = BrokenReader()
     an.analyze(film(cfg.video_dir, world, (500, 400), 34))
-    assert (cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json").exists()
+    assert (cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json").exists()
 
 
 def test_failed_resumed_video_is_not_fed_twice(analyzer, world):
@@ -259,7 +259,7 @@ def test_labels_are_read_on_the_map_and_teach_the_gate(analyzer, world):
     calls = an.reader.calls
     assert [i for i, _, _ in calls] == list(range(0, 34, 2))          # once per second of video (2 fps)
     assert calls[0][1:] == ("Clearfell", "The Riverbank")
-    meta = read_json(cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json")
+    meta = read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")
     (label,) = meta["labels"]
     assert label["text"] == "The Riverbank" and label["hits"] == 17 and label["looks"] >= 17
     assert np.hypot(label["x"] - meta["first_point"][0], label["y"] - meta["first_point"][1]) <= 2
@@ -271,7 +271,7 @@ def test_failed_label_reading_still_saves_the_map(analyzer, world):
     an.reader = GateReader(world, (500, 400), 34, fail=True)
     an.analyze(film(cfg.video_dir, world, (500, 400), 34, came_from="The Riverbank"))
     assert len(an.reader.calls) == 1                                   # not tried again for this video
-    meta = read_json(cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json")
+    meta = read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")
     assert meta["frames"] == 34 and meta["labels"] == []
 
 
@@ -343,7 +343,7 @@ def test_gate_is_not_learned_when_its_label_was_not_seen(analyzer, world):
     an, cfg = analyzer
     an.reader = NoLabels()
     an.analyze(film(cfg.video_dir, world, (500, 400), 34, came_from="The Riverbank"))
-    assert (cfg.runs_dir / "Clearfell" / INSTANCE.id / "meta.json").exists()
+    assert (cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json").exists()
     assert "riverbank" not in an.zones.exits("Clearfell")
 
 

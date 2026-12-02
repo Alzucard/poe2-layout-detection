@@ -13,7 +13,7 @@ def test_defaults_when_no_file(tmp_path):
 
 def test_paths_follow_data_dir(tmp_path):
     cfg, _ = config_from_dict({"data_dir": str(tmp_path)})
-    assert cfg.runs_dir == tmp_path / "runs"
+    assert cfg.runs_root == tmp_path / "runs"
     assert cfg.logs_dir == tmp_path / "logs"
     assert cfg.dataset_dir == tmp_path / "dataset"
     assert cfg.learned_exits_path == tmp_path / "learned_exits.json"
@@ -30,6 +30,19 @@ def test_default_data_root_is_project(tmp_path):
 def test_absolute_video_dir_kept(tmp_path):
     cfg, _ = config_from_dict({"data_dir": str(tmp_path), "recorder": {"video_dir": str(tmp_path / "v")}})
     assert cfg.video_dir == tmp_path / "v"
+
+
+def test_runs_dir_relative_to_data_dir_or_absolute(tmp_path):
+    cfg, _ = config_from_dict({"data_dir": str(tmp_path), "runs_dir": "saved"})
+    assert cfg.runs_root == tmp_path / "saved"
+    cfg, _ = config_from_dict({"runs_dir": str(tmp_path / "elsewhere")})
+    assert cfg.runs_root == tmp_path / "elsewhere"
+
+
+@pytest.mark.parametrize("data", [{"recorder": {"fps": float("inf")}}, {"recorder": {"min_free_gb": float("nan")}}])
+def test_infinite_and_nan_numbers_are_refused(data):
+    with pytest.raises(ConfigError):
+        config_from_dict(data)
 
 
 def test_nested_values_and_int_for_float():

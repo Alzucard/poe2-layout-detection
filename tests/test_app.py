@@ -1,5 +1,7 @@
 """Zone detection from game log events, and the status line."""
 import os
+import sys
+import threading
 import time
 
 import pytest
@@ -237,9 +239,152 @@ def test_ctrl_c_while_starting_exits_quietly(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
     monkeypatch.setattr(app, "setup_logging", lambda *a: None)          # leave the test run's logging alone
     monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
+    monkeypatch.setattr(app, "set_dpi_aware", lambda: None)
 
-    def interrupted(cfg):
+    def interrupted(cfg, window=None):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(app, "capture", interrupted)
     assert app.main() == 130
+
+
+class FakeWindow:
+    """Stands in for the gui window and keeps what the app shows. Its first wait() is a click on Quit. With
+    close_when_finishing, a wait() once the capture is finishing is the window being closed."""
+
+    def __init__(self, close_when_finishing=False):
+        self.close_when_finishing = close_when_finishing
+        self.keys, self.step, self.statuses, self.waits = (), None, [], []
+        self.finished = self.leave_videos = False
+
+    def connect(self, quit_key, record_key, pause_key, step):
+        self.keys, self.step = (quit_key, record_key, pause_key), step
+
+    def show_status(self, text):
+        self.statuses.append(text)
+
+    def wait(self, seconds):
+        assert not self.leave_videos, "still waiting after the window was closed"
+        self.waits.append("finishing" if self.finished else "capturing")
+        if not self.finished:
+            self.keys[0].pressed.set()
+        elif self.close_when_finishing:
+            self.leave_videos = True
+
+    def finishing(self):
+        self.finished = True
+
+
+class Idle:
+    """Stands in for each part of the capture (zone data, detector, analyzer, recorder, hotkeys): does nothing."""
+
+    def __init__(self, *args, **kwargs):
+        self.spec = args[0] if args and isinstance(args[0], str) else ""
+        self.pressed = threading.Event()
+
+    def get_state(self):
+        return {}
+
+    def is_alive(self):
+        return False
+
+    def nothing(self, *args, **kwargs):
+        pass
+
+    start = stop = join = finish = add = set_zone = nothing
+
+
+@pytest.fixture
+def idle_capture(monkeypatch):
+    import poe2layout.app as app
+    for name in ("ZoneData", "Detector", "Analyzer", "ZoneRecorder", "Hotkey"):
+        monkeypatch.setattr(app, name, Idle)
+    return app
+
+
+def test_capture_with_the_window(idle_capture, tmp_path):
+    window = FakeWindow()
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window)
+    assert [k.spec for k in window.keys] == ["ctrl+alt+q", "ctrl+alt+r", "ctrl+alt+p"]   # the buttons press these
+    assert callable(window.step)                    # run by the window while its folder picker holds up wait()
+    assert window.statuses == ["waiting for a zone | analysis idle"]
+    assert window.finished                          # Quit was clicked: the buttons are off
+
+
+def test_window_keeps_answering_while_the_last_video_is_closed(idle_capture, monkeypatch, tmp_path):
+    class ClosingRecorder(Idle):
+        rounds = 3
+
+        def is_alive(self):
+            self.rounds -= 1
+            return self.rounds >= 0
+
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", ClosingRecorder)
+    window = FakeWindow()
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window)
+    assert window.waits == ["capturing", "finishing", "finishing", "finishing"]
+
+
+def test_closing_the_window_stops_the_analysis():
+    from poe2layout.app import finish_analysis
+    an, window = StubbornAnalyzer(), FakeWindow(close_when_finishing=True)
+    window.finishing()
+    finish_analysis(an, window)
+    assert an.stopped and window.leave_videos
+    assert window.statuses and all("closing the window leaves the waiting videos" in s for s in window.statuses)
+
+
+@pytest.fixture
+def run_main(monkeypatch, tmp_path):
+    """run_main(command, gui_on) -> what main() did, in order (the capture and the window are faked)."""
+    import poe2layout.app as app
+    import poe2layout.gui as gui
+    from poe2layout.config import config_from_dict
+    events = []
+
+    class OpenWindow:
+        def close(self):
+            events.append("closed")
+
+    window = OpenWindow()
+    monkeypatch.setattr(app, "setup_logging", lambda *a: None)
+    monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
+    monkeypatch.setattr(app, "set_dpi_aware", lambda: events.append("dpi"))
+    monkeypatch.setattr(gui, "open_window", lambda c: events.append("opened") or window)
+    monkeypatch.setattr(app, "capture", lambda c, w: events.append(
+        "capture with the window" if w is window else "capture without a window"))
+    monkeypatch.setattr(app, "analyze_leftovers", lambda c: events.append("analyze"))
+
+    def run(command="capture", gui_on=True):
+        cfg, _ = config_from_dict({"data_dir": str(tmp_path), "gui": gui_on})
+        monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
+        assert app.main(command) == 0
+        return events
+
+    return run
+
+
+@pytest.mark.parametrize("command, gui_on, expected", [
+    ("capture", True, ["dpi", "opened", "capture with the window", "closed"]),   # dpi first, so the window is sharp
+    ("capture", False, ["dpi", "capture without a window"]),
+    ("analyze", True, ["analyze"]),
+])
+def test_window_is_open_during_the_capture_when_gui_is_on(run_main, command, gui_on, expected):
+    assert run_main(command, gui_on) == expected
+
+
+def test_without_tkinter_the_capture_runs_without_the_window(run_main, monkeypatch):
+    monkeypatch.setitem(sys.modules, "tkinter", None)                     # import tkinter fails
+    assert run_main() == ["dpi", "capture without a window"]
+
+
+def test_with_a_broken_tcl_the_capture_runs_without_the_window(run_main, monkeypatch):
+    import tkinter
+
+    import poe2layout.gui as gui
+
+    def broken(cfg):
+        raise tkinter.TclError("Can't find a usable init.tcl")
+
+    monkeypatch.setattr(gui, "open_window", broken)
+    assert run_main() == ["dpi", "capture without a window"]

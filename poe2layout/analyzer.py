@@ -136,7 +136,7 @@ class Analyzer(StatefulThread):
         self.zones = zones
         self.map_area = as_map_area(cfg.analysis.map_area) if cfg.analysis.map_area else DEFAULT_MAP_AREA
         self.collector = TrainingFrameCollector(cfg.training_frames, cfg.dataset_dir)
-        self.library = RunLibrary(cfg.runs_dir, diagnostics_dir=cfg.snapshots_dir)
+        self.library = RunLibrary(cfg.runs_root, diagnostics_dir=cfg.snapshots_dir)
         self.reader: LabelReader | None = None
         self._parked: dict[tuple[str, Instance], ZoneRun] = {}   # instances you might come back to
         self._queue: queue.Queue[Path | None] = queue.Queue()

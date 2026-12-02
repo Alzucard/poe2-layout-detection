@@ -7,6 +7,12 @@ next release (see "Releases" in the README).
 ## Unreleased
 
 - `python -m poe2layout --version` shows the version, and the log names it at every start.
+- `"gui": true` shows a window during the capture: Record, Pause and Quit buttons that do the same as the
+  hotkeys, the status line, and all settings to edit. It warns that filming every zone without a key press
+  (`recorder.manual: false`) might be against the Terms of Service. Save writes only the settings you changed.
+  Closing the window while the last videos are analyzed leaves them for the next start.
+- `runs_dir` sets where the runs are saved (default `runs` inside `data_dir`, as before).
+- Number settings no longer accept infinity or NaN.
 
 ## 1.0.0 - 2026-11-25
 

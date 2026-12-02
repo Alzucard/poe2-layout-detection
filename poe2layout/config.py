@@ -5,6 +5,7 @@ Unknown keys and values of the wrong type get reported instead of being silently
 from __future__ import annotations
 
 import json
+import math
 import typing
 from dataclasses import dataclass, field, fields, is_dataclass
 from pathlib import Path
@@ -60,9 +61,12 @@ class Config:
     monitor: int = 1                   # 1 is the main monitor
     client_log: str = ""               # Path of Exile 2/logs/Client.txt; leave empty to find it automatically
     poll_interval: float = 0.4         # seconds between reads of the game log
-    data_dir: str = ""                 # where runs/, logs/, dataset/ and videos/ go; empty means the project folder
+    data_dir: str = ""                 # where logs/, dataset/ and by default runs/ and videos/ go;
+                                       # empty means the project folder
+    runs_dir: str = "runs"             # where the runs are saved; relative paths are inside data_dir
     log_level: str = "INFO"            # DEBUG logs every frame decision of the map stitching
     debug_snapshots: bool = False      # save the frame and its outline to logs/snapshots when tracking gets lost
+    gui: bool = False                  # a window with Record, Pause and Quit buttons and the settings
     hotkeys: HotkeyConfig = field(default_factory=HotkeyConfig)
     recorder: RecorderConfig = field(default_factory=RecorderConfig)
     analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
@@ -75,8 +79,9 @@ class Config:
         return p if p.is_absolute() else PROJECT_ROOT / p
 
     @property
-    def runs_dir(self) -> Path:
-        return self.data_root / "runs"
+    def runs_root(self) -> Path:
+        p = Path(self.runs_dir or "runs")
+        return p if p.is_absolute() else self.data_root / p
 
     @property
     def logs_dir(self) -> Path:
@@ -138,11 +143,11 @@ class Config:
 
 
 def _coerce(value, hint, key: str):
-    """Check one plain value against its field type (ints are fine for floats)."""
+    """Check one plain value against its field type (ints are fine for floats, infinity and NaN aren't)."""
     if hint is bool:
         ok = isinstance(value, bool)
     elif hint is float:
-        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
         value = float(value) if ok else value
     elif hint is int:
         ok = isinstance(value, int) and not isinstance(value, bool)
