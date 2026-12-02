@@ -4,7 +4,7 @@ What changed in each release. Versions follow [SemVer](https://semver.org): `1.0
 features, `2.0.0` breaks old `config.json` settings or saved runs. New changes go under "Unreleased" until the
 next release (see "Releases" in the README).
 
-## Unreleased
+## 1.1.0 - 2026-12-02
 
 - `python -m poe2layout --version` shows the version, and the log names it at every start.
 - `"gui": true` shows a window during the capture: Record, Pause and Quit buttons that do the same as the
@@ -13,6 +13,9 @@ next release (see "Releases" in the README).
   Closing the window while the last videos are analyzed leaves them for the next start.
 - `runs_dir` sets where the runs are saved (default `runs` inside `data_dir`, as before).
 - Number settings no longer accept infinity or NaN.
+- When looking for the game log fails (for example Steam's library list can't be read), the status shows the
+  error instead of waiting for a zone forever.
+- The last video gets analyzed however long the recorder takes to close it.
 
 ## 1.0.0 - 2026-11-25
 

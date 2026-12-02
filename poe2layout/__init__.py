@@ -13,4 +13,4 @@ Words used throughout the code, the saved files and the README:
     layout      a group of runs with the same map (letters A, B, ...), kept in runs/<zone>/layouts.json
 """
 
-__version__ = "1.0.0"     # also in pyproject.toml (a test checks they match); see "Releases" in the README
+__version__ = "1.1.0"     # also in pyproject.toml (a test checks they match); see "Releases" in the README
