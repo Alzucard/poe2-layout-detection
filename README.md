@@ -101,6 +101,8 @@ as each other's gate in `learned_exits.json`, and their gate labels are read fro
 
 ## Output
 
+Runs saved so far are shared in [poe2-layout-runs](https://github.com/Alzucard/poe2-layout-runs) (MIT-0).
+
 ```
 runs/<Zone>/<instance id>/        e.g. runs/Clearfell/G1_2_1628456714
     map.png          the stitched layout (white = walls/outline)
