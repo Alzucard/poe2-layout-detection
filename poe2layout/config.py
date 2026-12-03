@@ -232,16 +232,21 @@ def _read_example(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def read_config_file(path: Path):
+    """config.json's contents. Raises ConfigError when it isn't valid JSON."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))    # -sig so files saved with a BOM work too
+    except ValueError as e:
+        raise ConfigError(f"{path.name} is not valid JSON: {e}") from e
+
+
 def load_config(path: Path = CONFIG_PATH, example: Path = EXAMPLE_PATH) -> tuple[Config, list[str]]:
     """Settings from config.json, or the defaults if there isn't one. A config.json of an older version gets
     updated: the first version's settings renamed, and the settings it lacks added from config.example.json (so a
     new setting like gui shows up). The previous file is kept as config.json.old."""
     if not path.exists():
         return Config(), []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))    # -sig so files saved with a BOM work too
-    except ValueError as e:
-        raise ConfigError(f"{path.name} is not valid JSON: {e}") from e
+    data = read_config_file(path)
     if not isinstance(data, dict):
         return config_from_dict(data)                               # raises
     renamed, added = [], []

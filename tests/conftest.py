@@ -1,11 +1,25 @@
-"""Shared test helpers: a synthetic Tab map (thin blue lines on dark ground) to pan a camera over."""
+"""Shared test helpers: a synthetic Tab map (thin blue lines on dark ground) to pan a camera over, and waiting for a
+background thread's state."""
 from __future__ import annotations
+
+import time
 
 import cv2
 import numpy as np
 import pytest
 
 FRAME_W, FRAME_H = 1920, 1080
+
+
+def wait_for(thread, **want) -> dict:
+    """Wait (up to 5 s) until the thread's get_state() has all the wanted values, and return that state."""
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        state = thread.get_state()
+        if all(state.get(k) == v for k, v in want.items()):
+            return state
+        time.sleep(0.01)
+    raise AssertionError(f"state {thread.get_state()} never had {want}")
 
 
 def outline_blue() -> tuple[int, int, int]:

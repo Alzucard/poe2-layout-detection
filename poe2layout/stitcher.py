@@ -289,9 +289,8 @@ class Stitcher:
     def _snapshot(self, frame_bgr) -> None:
         self.snapshot_dir.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d_%H%M%S")
-        if frame_bgr is not None:
-            small = cv2.resize(frame_bgr, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
-            imwrite(self.snapshot_dir / f"{stamp}_frame.jpg", small)
+        small = cv2.resize(frame_bgr, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        imwrite(self.snapshot_dir / f"{stamp}_frame.jpg", small)
         if self._last_mask is not None:
             imwrite(self.snapshot_dir / f"{stamp}_outline.png", self._last_mask)
         self._snapshots += 1
@@ -535,10 +534,10 @@ class Stitcher:
         return min(a, b) >= min_agree
 
     def _lost(self, score: float):
-            """No position for this frame: motion has to be confirmed against the map again before we trust it."""
-            self.method = TrackMethod.LOST
-            self._synced = False
-            return None, score
+        """No position for this frame: motion has to be confirmed against the map again before we trust it."""
+        self.method = TrackMethod.LOST
+        self._synced = False
+        return None, score
 
     def _locate(self, mask: np.ndarray, accept: float = 0.35, reattach: float = 0.6):
         """Find where this frame sits on the canvas.
@@ -591,10 +590,7 @@ class Stitcher:
             self.method = TrackMethod.NEARBY_SEARCH
             self._synced = True
             return pos, score
-        if self._bbox is None:
-            self._synced = False
-            return None, score
-        bx0, by0, bx1, by1 = self._bbox
+        bx0, by0, bx1, by1 = self._bbox                 # set whenever offset is (see _paint, _put_piece, reset)
         pos, score, second = self._match_in(features, bx0 - w // 2, by0 - h // 2, bx1 + w // 2, by1 + h // 2,
                                             coarse=REATTACH_COARSE)
         if pos is None or score - second < REATTACH_MIN_LEAD:            # two places look alike, so don't guess

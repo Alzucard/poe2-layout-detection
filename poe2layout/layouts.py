@@ -162,7 +162,7 @@ def run_fit(a: MapVariants, b: MapVariants) -> tuple[float, float, str]:
     best = None
     for name in TRANSFORMS:
         v = a.view(name)
-        dx, dy, ag = locate(v.image, b.base.image, peaks=1, cache=b.base.coarse_cache, partial_cache=v.coarse_cache)
+        dx, dy, ag = locate(v.image, b.base.image, cache=b.base.coarse_cache, partial_cache=v.coarse_cache)
         if best is None or ag > best[0]:
             best = (ag, v, dx, dy, name)
     ag, v, dx, dy, name = best

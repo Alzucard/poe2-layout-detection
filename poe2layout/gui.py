@@ -15,7 +15,8 @@ from dataclasses import fields, is_dataclass
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from .config import CONFIG_PATH, LOG_LEVELS, VIDEO_CODECS, Config, ConfigError, config_from_dict
+from .config import CONFIG_PATH, LOG_LEVELS, VIDEO_CODECS, Config, ConfigError, config_from_dict, read_config_file
+from .files import write_text_atomic
 
 CHOICES = {"log_level": LOG_LEVELS, "recorder.video_codec": tuple(VIDEO_CODECS)}
 FOLDERS = ("data_dir", "runs_dir", "recorder.video_dir")
@@ -53,7 +54,7 @@ def with_values(raw: dict, values: dict[str, object]) -> dict:
 
 
 def read_raw(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}
+    data = read_config_file(path) if path.exists() else {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path.name}: expected an object")
     return data
@@ -63,7 +64,7 @@ def save_config(path: Path, values: dict[str, object]) -> None:
     """Checks the values like a start would (raises ConfigError), then writes config.json."""
     data = with_values(read_raw(path), values)
     config_from_dict(data)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def _parse(text: str, hint: type, key: str):

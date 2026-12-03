@@ -134,6 +134,32 @@ def test_save_refuses_bad_values_and_leaves_the_file(tmp_path):
     assert p.read_text(encoding="utf-8") == "{}"
 
 
+def test_save_over_broken_json_says_so_and_leaves_the_file(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text("{broken", encoding="utf-8")
+    with pytest.raises(ConfigError, match="config.json is not valid JSON"):
+        save_config(p, {"recorder.fps": 3.0})
+    assert p.read_text(encoding="utf-8") == "{broken"
+
+
+def test_save_cut_short_leaves_the_old_file(tmp_path, monkeypatch):
+    """A write that fails halfway (disk full, a crash) must not leave half a config.json behind."""
+    p = tmp_path / "config.json"
+    p.write_text('{"runs_dir": "D:/runs"}', encoding="utf-8")
+    real_write = type(p).write_text
+
+    def half_write(self, text, *args, **kwargs):
+        real_write(self, text[:len(text) // 2], *args, **kwargs)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(type(p), "write_text", half_write)
+    with pytest.raises(OSError):
+        save_config(p, {"recorder.fps": 3.0})
+    monkeypatch.undo()
+    assert p.read_text(encoding="utf-8") == '{"runs_dir": "D:/runs"}'
+    assert list(tmp_path.iterdir()) == [p]
+
+
 def test_every_setting_in_the_window_is_tested(open_window):
     assert set(open_window().widgets) == set(NEW_VALUES)
 

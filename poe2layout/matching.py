@@ -60,10 +60,10 @@ def locate_ranked(partial: np.ndarray, full: np.ndarray, coarse: int = 4, peaks:
     return out
 
 
-def locate(partial: np.ndarray, full: np.ndarray, coarse: int = 4, peaks: int = 3,
+def locate(partial: np.ndarray, full: np.ndarray, peaks: int = 1,
            cache: dict[int, np.ndarray] | None = None,
            partial_cache: dict[int, np.ndarray] | None = None) -> tuple[int, int, float]:
     """The best placement of `partial` (the smaller map) inside `full`, as (dx, dy, agreement). Each of the `peaks`
     strongest coarse matches gets refined at full size, which is the expensive part."""
-    ag, dx, dy = locate_ranked(partial, full, coarse, peaks=peaks, cache=cache, partial_cache=partial_cache)[0]
+    ag, dx, dy = locate_ranked(partial, full, peaks=peaks, cache=cache, partial_cache=partial_cache)[0]
     return dx, dy, ag

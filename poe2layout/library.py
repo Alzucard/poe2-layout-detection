@@ -119,7 +119,7 @@ class RunLibrary:
         folder = self._run_folder(zone, run_id)
         if folder.with_name(folder.name + OLD).exists():   # not removed, a file in it is open (an image viewer, say)
             raise PermissionError(f"{folder.name}{OLD} could not be removed - run not saved")
-        old = imread(folder / "map.png") if (folder / "map.png").exists() else None
+        old = imread(folder / "map.png")                     # None when there's no earlier run
         old_px = int((old > 0).any(axis=2).sum()) if old is not None else 0
         if old_px > map_px:
             # the same instance was filmed again (e.g. the capture was restarted inside the zone), so keep the bigger

@@ -7,6 +7,7 @@ import time
 import pytest
 from test_gamelog import enter
 
+from conftest import wait_for
 from poe2layout.app import analysis_text, status_events, status_line
 from poe2layout.config import Config, RecorderConfig
 from poe2layout.detector import Detector
@@ -64,15 +65,6 @@ def test_detector_waits_for_the_first_zone(tmp_path):
     finally:
         d.stop()
         d.join(timeout=5)
-
-
-def wait_for(t, **want):
-    end = time.monotonic() + 5
-    while time.monotonic() < end:
-        if all(t.get_state().get(k) == v for k, v in want.items()):
-            return
-        time.sleep(0.01)
-    raise AssertionError(f"state {t.get_state()} never had {want}")
 
 
 def test_detector_loop_follows_the_game_log(tmp_path):

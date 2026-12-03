@@ -40,7 +40,7 @@ class Hotkey(threading.Thread):
     """Sets `pressed` when the hotkey is pressed, wherever you are. `name` is its key under "hotkeys" in the
     config, used in the log."""
 
-    def __init__(self, spec: str, name: str = "quit"):
+    def __init__(self, spec: str, name: str):
         super().__init__(daemon=True, name=f"hotkey-{name}")
         self.spec, self.what = spec, name
         self.pressed = threading.Event()

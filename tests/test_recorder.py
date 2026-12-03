@@ -4,6 +4,7 @@ import time
 import numpy as np
 import pytest
 
+from conftest import wait_for
 from poe2layout import recorder as recorder_module
 from poe2layout.analyzer import leftover_videos, read_visit_file
 from poe2layout.config import config_from_dict
@@ -145,14 +146,6 @@ class FakeWindow:
         return self.front
 
 
-def wait_for(r, **want):
-    end = time.monotonic() + 5
-    while time.monotonic() < end:
-        state = r.get_state()
-        if all(state.get(k) == v for k, v in want.items()):
-            return state
-        time.sleep(0.01)
-    raise AssertionError(f"state {r.get_state()} never had {want}")
 
 
 def test_loop_films_only_with_the_game_in_front_and_space_left(recorder, monkeypatch):
