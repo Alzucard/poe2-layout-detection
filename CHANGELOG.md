@@ -6,9 +6,42 @@ next release (see "Releases" in the README).
 
 ## Unreleased
 
+- `run.bat coverage` and the **Coverage** button of the `gui` window show per act how many runs and layouts each
+  zone has, which zones have no runs yet, and the chance that the next run of a zone shows a new layout.
 - A `config.json` of an older version gets updated at the start: the settings it lacks are added from
   `config.example.json` (so the window of `gui` shows up after updating from 1.0), and settings of the first
-  version get their new name. The previous file is kept as `config.json.old`.
+  version get their new name. The previous file is kept as `userdata/config.json.old`.
+- Everything the program writes now goes into `userdata/` in the project folder instead of loose files and
+  folders next to the program: `runs/`, `logs/`, `dataset/`, `videos/`, `trash/`, `learned_exits.json`,
+  `zones_suggestions.json` and `config.json.old`. They are moved there at the first start; something
+  `userdata/` already has stays, and the log says so. When a file is in use, the program says which and doesn't
+  start. A `data_dir` of your own is left alone.
+- `meta.json` of a new run names the program version that made it (`analyzer`), so runs of an older analysis can
+  be found and redone.
+- `"analysis": {"keep_videos": true}` moves analyzed videos to `<video_dir>/kept/` instead of deleting them. A
+  video that can't be moved there stays where it is.
+- `python -m poe2layout zones` writes what `data/zones.json` lacks to `zones_suggestions.json`: zones you have runs
+  or learned gates of, with their zone code and act, and learned gates of zones it already has. A
+  `meta.json` it can't read is skipped with a warning.
+- `"monitor": 0`, the new default, films the monitor the game is on, and follows the game when it moves to
+  another one (a monitor of another size starts a new video). `1`, `2`, ... still pick a monitor. A `config.json`
+  from before keeps its `"monitor": 1`; set it to `0` to follow the game.
+- When Windows doesn't let the program see every monitor in real pixels (needed to film a whole monitor when the
+  monitors are scaled differently, e.g. 100% and 150%), the log says so.
+- `browse.bat` (`python -m poe2layout browse`) or the **Runs** button of the `gui` window starts a run browser:
+  the saved runs by zone and layout with their pictures and facts. Merge two layouts (it shows how well they fit
+  first), split a run out into a new layout, or move a run to `trash` in `data_dir`. Runs changed there get
+  `"manual": true` in `layouts.json`, and the automatic grouping keeps them where you put them. The browser and
+  a running capture can change `layouts.json` at the same time without undoing each other's changes, and the
+  browser is a program of its own, so the capture never waits for it.
+- A small icon in a corner of the game's monitor shows whether it's filming: a red dot while filming, white bars while
+  paused, a small grey dot otherwise. It's left out of the videos and clicks go through it. `overlay.enabled`
+  turns it off, `overlay.corner` moves it.
+- A warm tint from a blue-light filter (f.lux, Night Light) is corrected much better: the HUD colours it is measured
+  against were off by 4-5%, a mild tint is corrected now too, and the tint is estimated from the video's last minute instead of
+  from each frame on its own.
+- A recorder error (a video that couldn't be written) no longer stays in the status line after you leave that
+  zone.
 
 ## 1.1.0 - 2026-12-02
 

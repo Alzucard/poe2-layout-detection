@@ -36,7 +36,7 @@ body:
     attributes:
       label: Log
       description: >-
-        The lines around the problem from `logs/capture.log`. Please remove anything personal first
+        The lines around the problem from `userdata/logs/capture.log`. Please remove anything personal first
         (your Windows user name in paths, character names).
       render: text
   - type: textarea

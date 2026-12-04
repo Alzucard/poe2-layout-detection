@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 from conftest import frame_at
-from poe2layout.analyzer import Analyzer, VideoReadError, frames_with_outlines, read_visit_file
+from poe2layout import analyzer as analyzer_module
+from poe2layout.analyzer import Analyzer, VideoReadError, frames_with_outlines, leftover_videos, read_visit_file
 from poe2layout.config import config_from_dict
 from poe2layout.files import read_json
 from poe2layout.outline import DEFAULT_MAP_AREA, outline_mask
@@ -166,6 +167,44 @@ def test_cut_off_video(analyzer, world):
     visit.write_text(visit_lines(40), encoding="utf-8")             # only a few lost, so it still gets analyzed
     an.analyze(video)
     assert read_json(cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json")["frames"] == 34
+
+
+def test_keep_videos_moves_the_analyzed_video_to_kept(analyzer, world):
+    an, cfg = analyzer
+    cfg.analysis.keep_videos = True
+    video = film(cfg.video_dir, world, (500, 400), 34)
+    an.analyze(video)
+    assert (cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json").exists()
+    assert not video.exists() and leftover_videos(cfg.video_dir) == []         # not analyzed again on the next start
+    kept = cfg.kept_video_dir
+    assert (kept / video.name).exists() and (kept / video.with_suffix(".jsonl").name).exists()
+
+
+def test_keep_videos_does_not_delete_a_video_it_could_not_keep(analyzer, world):
+    an, cfg = analyzer
+    cfg.analysis.keep_videos = True
+    video = film(cfg.video_dir, world, (500, 400), 34)
+    cfg.kept_video_dir.write_text("a file, so the kept folder can't be made", encoding="utf-8")
+    an.analyze(video)
+    assert (cfg.runs_root / "Clearfell" / INSTANCE.id / "meta.json").exists()
+    assert video.exists() and video.with_suffix(".jsonl").exists()
+
+
+def test_move_visit_is_all_or_nothing(tmp_path, monkeypatch):
+    video = tmp_path / "x.avi"
+    video.write_bytes(b"video")
+    video.with_suffix(".jsonl").write_text("{}\n", encoding="utf-8")
+    real_move = analyzer_module.shutil.move
+
+    def move(src, dst):
+        if src.endswith(".jsonl"):
+            raise PermissionError("the visit file is open in another program")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(analyzer_module.shutil, "move", move)
+    assert not analyzer_module.move_visit(video, tmp_path / "kept")
+    assert video.exists() and video.with_suffix(".jsonl").exists()
+    assert list((tmp_path / "kept").iterdir()) == []
 
 
 def test_failed_video_keeps_the_parked_map(analyzer, world):

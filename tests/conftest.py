@@ -1,14 +1,26 @@
-"""Shared test helpers: a synthetic Tab map (thin blue lines on dark ground) to pan a camera over, and waiting for a
-background thread's state."""
+"""Shared test helpers: a synthetic Tab map (thin blue lines on dark ground) to pan a camera over, waiting for a
+background thread's state, and the one Tk of the test run."""
 from __future__ import annotations
 
 import time
+import tkinter as tk
 
 import cv2
 import numpy as np
 import pytest
 
 FRAME_W, FRAME_H = 1920, 1080
+
+
+@pytest.fixture(scope="session")
+def tk_root():
+    # one Tk for all tests: creating many in a row on Windows now and then fails to read Tcl's init.tcl
+    from poe2layout.winapi import set_dpi_aware
+    set_dpi_aware()                                  # like the capture, so Tk and mss agree on pixels
+    root = tk.Tk()
+    root.withdraw()
+    yield root
+    root.destroy()
 
 
 def wait_for(thread, **want) -> dict:

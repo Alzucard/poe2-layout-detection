@@ -3,7 +3,7 @@ import json
 import pytest
 
 from poe2layout.files import read_json
-from poe2layout.zones import Instance, ZoneData, is_town, normalize, zone_key
+from poe2layout.zones import Instance, ZoneData, is_town, normalize, suggested_additions, zone_key
 
 
 def test_normalize_and_zone_key():
@@ -75,6 +75,41 @@ def test_learn_exit_saves_both_directions(zones_file, tmp_path):
 ])
 def test_learn_exit_ignores(zones_file, zone, came_from):
     assert not ZoneData(zones_file).learn_exit(zone, came_from)
+
+
+def test_suggested_additions(zones_file, tmp_path):
+    learned = tmp_path / "learned_exits.json"
+    learned.write_text(json.dumps({"excavation": ["Kingsmarch"], "kingsmarch": ["The Excavation"],
+                                   "grelwood": ["Red Vale", "Clearfell"]}), encoding="utf-8")
+    run = tmp_path / "runs" / "The Excavation" / "G4_10_1"
+    run.mkdir(parents=True)
+    (run / "meta.json").write_text(json.dumps({"zone": "The Excavation", "zone_code": "G4_10"}), encoding="utf-8")
+    assert suggested_additions(zones_file, learned, tmp_path / "runs") == {
+        "new_zones": [{"name": "The Excavation", "id": "G4_10", "act": 4, "connections": ["Kingsmarch"]},
+                      {"name": "Kingsmarch", "id": None, "act": None, "connections": ["The Excavation"]},
+                      {"name": "Red Vale", "id": None, "act": None, "connections": []}],
+        # Clearfell is already listed, on Clearfell's side only
+        "new_connections": {"The Grelwood": ["Red Vale"]}}
+
+
+def test_suggested_additions_skips_unreadable_files(zones_file, tmp_path, caplog):
+    learned = tmp_path / "learned_exits.json"
+    learned.write_text('{"grelwood": ["Red', encoding="utf-8")                   # cut short
+    broken = tmp_path / "runs" / "The Grelwood" / "G1_5_1" / "meta.json"
+    good = tmp_path / "runs" / "The Excavation" / "G4_10_1" / "meta.json"
+    broken.parent.mkdir(parents=True)
+    good.parent.mkdir(parents=True)
+    broken.write_text('{"zone": "The Grel', encoding="utf-8")
+    good.write_text(json.dumps({"zone": "The Excavation", "zone_code": "G4_10"}), encoding="utf-8")
+    assert suggested_additions(zones_file, learned, tmp_path / "runs") == {
+        "new_zones": [{"name": "The Excavation", "id": "G4_10", "act": 4, "connections": []}],
+        "new_connections": {}}
+    assert str(learned) in caplog.text and str(broken) in caplog.text
+
+
+def test_suggested_additions_without_files(zones_file, tmp_path):
+    assert suggested_additions(zones_file, tmp_path / "none.json", tmp_path / "runs") == \
+        {"new_zones": [], "new_connections": {}}
 
 
 def test_missing_or_corrupt_files(tmp_path):

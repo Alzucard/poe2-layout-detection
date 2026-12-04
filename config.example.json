@@ -1,5 +1,5 @@
 {
-  "monitor": 1,
+  "monitor": 0,
   "client_log": "",
   "poll_interval": 0.4,
   "data_dir": "",
@@ -21,12 +21,17 @@
   },
   "analysis": {
     "ocr_every": 1.0,
-    "keep_instances": 2
+    "keep_instances": 2,
+    "keep_videos": false
   },
   "training_frames": {
     "enabled": false,
     "every": 4.0,
     "max_mb": 3000,
     "jpeg_quality": 95
+  },
+  "overlay": {
+    "enabled": true,
+    "corner": "top_left"
   }
 }

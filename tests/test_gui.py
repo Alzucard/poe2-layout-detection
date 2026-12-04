@@ -36,10 +36,13 @@ NEW_VALUES = {
     "recorder.manual": (None, False),
     "analysis.ocr_every": ("0.5", 0.5),
     "analysis.keep_instances": ("4", 4),
+    "analysis.keep_videos": (None, True),
     "training_frames.enabled": (None, True),
     "training_frames.every": ("2.5", 2.5),
     "training_frames.max_mb": ("100", 100.0),
     "training_frames.jpeg_quality": ("80", 80),
+    "overlay.enabled": (None, False),
+    "overlay.corner": ("bottom_right", "bottom_right"),
 }
 
 
@@ -61,15 +64,6 @@ def enter(window: Window, key: str, text: str | None) -> None:
     else:
         widget.delete(0, "end")
         widget.insert(0, text)
-
-
-@pytest.fixture(scope="module")
-def tk_root():
-    # one Tk for all tests: creating many in a row on Windows now and then fails to read Tcl's init.tcl
-    root = tk.Tk()
-    root.withdraw()
-    yield root
-    root.destroy()
 
 
 @pytest.fixture
@@ -260,7 +254,7 @@ def test_file_that_cannot_be_written_shows_an_error(open_window):
 
 
 @pytest.mark.parametrize("key, text", [
-    ("monitor", "two"), ("monitor", "1.5"), ("monitor", "0"), ("recorder.fps", ""), ("recorder.fps", "0.1"),
+    ("monitor", "two"), ("monitor", "1.5"), ("monitor", "-1"), ("recorder.fps", ""), ("recorder.fps", "0.1"),
     ("recorder.fps", "inf"), ("recorder.min_free_gb", "nan"),
     ("training_frames.jpeg_quality", "101"), ("hotkeys.quit", "ctrl+"), ("hotkeys.pause", "ctrl+alt+q"),
 ])
@@ -432,3 +426,62 @@ def test_wait_keeps_the_window_working_and_takes_as_long_as_asked(open_window):
     t = time.monotonic()
     window.wait(0.1)                                           # gone: just sleeps
     assert 0.09 <= time.monotonic() - t < 1
+
+
+def test_coverage_button_shows_the_runs_and_works_before_connect(open_window):
+    window = open_window({"runs_dir": "no runs here"})
+    assert str(window.coverage_button.cget("state")) != "disabled"
+    view = window.show_coverage()
+    view.winfo_toplevel().withdraw()
+    tree = view.tree
+    acts = tree.get_children()
+    first = tree.get_children(acts[0])[0]
+    assert tree.item(first, "values")[2] == "needs runs"
+    assert "Good-Turing" in str(view.note.cget("text"))
+    view.winfo_toplevel().destroy()
+
+
+def test_runs_button_starts_the_run_browser_once_and_works_before_connect(open_window, monkeypatch, tmp_path):
+    # a program of its own: its merge compares maps and asks questions, and the capture must go on meanwhile. It gets
+    # the capture's folders (config.json may have been saved with others since) and a console of its own (Ctrl+C in
+    # the capture's console must not close it)
+    import subprocess
+    import sys
+
+    import poe2layout.gui as gui
+    started = []
+
+    class Process:
+        def __init__(self, args, cwd, creationflags):
+            self.args, self.cwd, self.flags, self.code = args, cwd, creationflags, None
+            started.append(self)
+
+        def poll(self):
+            return self.code
+
+    monkeypatch.setattr(gui.subprocess, "Popen", Process)
+    window = open_window({"data_dir": str(tmp_path)})
+    assert str(window.runs_button.cget("state")) != "disabled"
+    window.runs_button.invoke()
+    (first,) = started
+    assert first.args == [sys.executable, "-m", "poe2layout", "browse",
+                          "--runs-dir", str(tmp_path / "runs"), "--trash-dir", str(tmp_path / "trash")]
+    assert first.cwd == gui.PROJECT_ROOT and first.flags == subprocess.CREATE_NO_WINDOW
+    window.runs_button.invoke()                           # still open: not started twice, and the window says so
+    assert started == [first] and "already open" in str(window.result.cget("text"))
+    first.code = 0                                        # closed: a new one
+    window.runs_button.invoke()
+    assert len(started) == 2
+
+
+def test_runs_button_says_when_the_run_browser_cannot_start(open_window, monkeypatch):
+    import poe2layout.gui as gui
+
+    def broken(*a, **k):
+        raise FileNotFoundError("python.exe not found")
+
+    monkeypatch.setattr(gui.subprocess, "Popen", broken)
+    window = open_window({})
+    window.runs_button.invoke()
+    text = str(window.result.cget("text"))
+    assert text.startswith("Could not start the run browser") and "python.exe not found" in text

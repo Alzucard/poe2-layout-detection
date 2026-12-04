@@ -1,6 +1,8 @@
 """The window shown during the capture when `gui` is on: Record, Pause and Quit buttons that do the same as the
 hotkeys, the status line, and the settings (one row each; Save checks the values and writes the changed ones to
-config.json, which is used from the next start on).
+config.json, which is used from the next start on). Coverage opens the coverage of the saved runs
+(see coverage.py), which `python -m poe2layout coverage` shows without a capture. Runs starts the run browser
+(see browse.py) as a program of its own.
 
 Settings that aren't a plain value (analysis.map_area) aren't shown, and are kept as they are in config.json.
 """
@@ -8,6 +10,8 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 import time
 import tkinter as tk
 import typing
@@ -15,10 +19,22 @@ from dataclasses import fields, is_dataclass
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from .config import CONFIG_PATH, LOG_LEVELS, VIDEO_CODECS, Config, ConfigError, config_from_dict, read_config_file
+from .browse import TRASH
+from .config import (
+    CONFIG_PATH,
+    CORNERS,
+    LOG_LEVELS,
+    PROJECT_ROOT,
+    VIDEO_CODECS,
+    Config,
+    ConfigError,
+    config_from_dict,
+    read_config_file,
+)
+from .coverage import NOTE, coverage
 from .files import write_text_atomic
 
-CHOICES = {"log_level": LOG_LEVELS, "recorder.video_codec": tuple(VIDEO_CODECS)}
+CHOICES = {"log_level": LOG_LEVELS, "recorder.video_codec": tuple(VIDEO_CODECS), "overlay.corner": CORNERS}
 FOLDERS = ("data_dir", "runs_dir", "recorder.video_dir")
 PATHS = (*FOLDERS, "client_log")
 TOS_WARNING = ("Filming every zone without a key press might be against the Path of Exile 2 Terms of Service.\n"
@@ -81,6 +97,9 @@ class Window:
 
     def __init__(self, root: tk.Misc, cfg: Config, path: Path):
         self.root, self.path = root, path
+        self.runs_dir = cfg.runs_root
+        self.trash_dir = cfg.data_root / TRASH
+        self.runs_process: subprocess.Popen | None = None
         self.leave_videos = False          # the window was closed after Quit: the videos still waiting are left
         self._step = None                  # one round of the capture loop (see connect)
         self._step_timer = None
@@ -111,6 +130,10 @@ class Window:
         for name in ("record", "pause", "quit"):
             self.buttons[name] = ttk.Button(controls, text=name.capitalize(), state="disabled")
             self.buttons[name].pack(side="left", padx=(0, 4))
+        self.coverage_button = ttk.Button(controls, text="Coverage", command=self.show_coverage)
+        self.coverage_button.pack(side="left", padx=(12, 0))
+        self.runs_button = ttk.Button(controls, text="Runs", command=self.show_runs)
+        self.runs_button.pack(side="left", padx=(4, 0))
         ttk.Separator(frame).grid(row=2, column=0, columnspan=3, sticky="ew", pady=10)
 
         self.rows: dict[str, tuple[type, tk.Variable]] = {}
@@ -205,6 +228,28 @@ class Window:
             return
         self._step_timer = self.root.after(STEP_MS, self._step_meanwhile)
 
+    def show_coverage(self) -> CoverageView:
+        top = tk.Toplevel(self.root)
+        top.title("poe2layout - coverage")
+        view = CoverageView(top, self.runs_dir)
+        view.pack(fill="both", expand=True)
+        return view
+
+    def show_runs(self) -> None:
+        """Start the run browser (python -m poe2layout browse) as a program of its own: a merge compares maps for
+        seconds and asks questions, and the capture loop, which this window runs, must go on meanwhile (or a new zone
+        would be filmed into the last one's video). It gets the capture's folders, and a console of its own, so Ctrl+C
+        in the capture's console doesn't close it. While it's open, Runs only says so."""
+        if self.runs_process is not None and self.runs_process.poll() is None:
+            self.result.configure(text="The run browser is already open.", foreground="")
+            return
+        args = [sys.executable, "-m", "poe2layout", "browse",
+                "--runs-dir", str(self.runs_dir), "--trash-dir", str(self.trash_dir)]
+        try:
+            self.runs_process = subprocess.Popen(args, cwd=PROJECT_ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as e:
+            self.result.configure(text=f"Could not start the run browser: {e}", foreground="red")
+
     def save(self):
         """Writes only the settings changed here, so the others keep following the defaults (and changes made to
         config.json meanwhile are kept)."""
@@ -238,6 +283,40 @@ class Window:
             self.root.destroy()
         except tk.TclError:
             pass
+
+
+class CoverageView(ttk.Frame):
+    """Per act, each zone's runs, layouts and the chance that its next run is a new layout."""
+
+    def __init__(self, master: tk.Misc, runs_dir: Path):
+        super().__init__(master, padding=10)
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        self.tree = ttk.Treeview(self, columns=("runs", "layouts", "new"), height=25)
+        for column, text, width in (("#0", "Zone", 220), ("runs", "Runs", 60), ("layouts", "Layouts", 60),
+                                    ("new", "Next run new layout", 150)):
+            self.tree.heading(column, text=text, anchor="w")
+            self.tree.column(column, width=width, stretch=column == "#0")
+        for act, zones in coverage(runs_dir).items():
+            item = self.tree.insert("", "end", text=act, open=True)
+            for z in zones:
+                self.tree.insert(item, "end", text=z.zone, values=(z.runs, z.layouts, z.describe()))
+        scroll = ttk.Scrollbar(self, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.note = ttk.Label(self, text=f"{NOTE}\nRuns in {runs_dir}", wraplength=480)
+        self.note.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+
+def open_coverage(runs_dir: Path) -> None:
+    """The coverage in a window of its own, until it's closed."""
+    root = tk.Tk()
+    root.title("poe2layout - coverage")
+    root.columnconfigure(0, weight=1)
+    root.rowconfigure(0, weight=1)
+    CoverageView(root, runs_dir).grid(sticky="nsew")
+    root.mainloop()
 
 
 def open_window(cfg: Config, path: Path = CONFIG_PATH) -> Window:

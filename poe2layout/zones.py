@@ -133,3 +133,50 @@ class ZoneData:
                 except OSError as e:
                     log.warning("could not save %s (%s) - kept for this session", self._learned_path, e)
         return added
+
+
+def suggested_additions(zones_path: Path, learned_path: Path, runs_root: Path) -> dict:
+    """What data/zones.json lacks, from what you played: zones that have saved runs or learned gates but no entry
+    (with their zone code, act and learned gates), and gates learned for zones it already has. Points of interest
+    can't be suggested, because labels are only kept when they match a name we already know.
+
+    Returns {"new_zones": [{"name", "id", "act", "connections"}], "new_connections": {zone name: [gate names]}}."""
+    acts = read_json(zones_path, default={})
+    listed = {zone_key(z["name"]): z for zones in acts.values() for z in zones}
+    try:
+        learned = read_json(learned_path, default={})
+    except (OSError, ValueError) as e:
+        log.warning("%s unreadable (%s) - no learned gates suggested", learned_path, e)
+        learned = {}
+    names: dict[str, str] = {}       # zone_key -> the name as the game writes it
+    codes: dict[str, str] = {}       # zone_key -> zone code, from a saved run
+    for meta_path in sorted(runs_root.glob("*/*/meta.json")):
+        try:
+            meta = read_json(meta_path, default={})
+        except (OSError, ValueError) as e:
+            log.warning("%s unreadable (%s) - skipped", meta_path, e)
+            continue
+        if isinstance(meta, dict) and meta.get("zone"):
+            k = zone_key(meta["zone"])
+            names.setdefault(k, meta["zone"])
+            if meta.get("zone_code"):
+                codes.setdefault(k, meta["zone_code"])
+    for gates in learned.values():
+        for g in gates:
+            names.setdefault(zone_key(g), g)
+    new_zones, new_connections = [], {}
+    for k in sorted(set(names) | set(learned)):
+        gates = learned.get(k, [])
+        if k in listed:
+            known = {zone_key(n) for n in listed[k].get("connections", [])}
+            # zones.json may list a passage on the other zone's side only
+            known |= {o for o, z in listed.items() if k in {zone_key(n) for n in z.get("connections", [])}}
+            missing = [g for g in gates if zone_key(g) not in known]
+            if missing:
+                new_connections[listed[k]["name"]] = missing
+            continue
+        code = codes.get(k)
+        act = re.match(r"G(\d+)_", code or "")
+        new_zones.append({"name": names.get(k, k.title()), "id": code, "act": int(act[1]) if act else None,
+                          "connections": gates})
+    return {"new_zones": new_zones, "new_connections": new_connections}

@@ -114,10 +114,11 @@ class ZoneVideo:
 
 class ZoneRecorder(StatefulThread):
     """Background thread. The app tells it which zone you're in (set_zone), and every finished video goes to on_done.
-    The state has status, filming, result (why it isn't filming), frames, gb and error."""
+    The state has status, filming, paused (by the pause hotkey), result (why it isn't filming), frames, gb and
+    error."""
 
     def __init__(self, cfg: Config, on_done: Callable[[Path], None]):
-        super().__init__("recorder", {"status": "idle", "filming": False})
+        super().__init__("recorder", {"status": "idle", "filming": False, "paused": False})
         self.cfg = cfg
         self.on_done = on_done
         self.interval = 1.0 / cfg.recorder.fps
@@ -185,6 +186,8 @@ class ZoneRecorder(StatefulThread):
                 self._paused_since = None              # an alt-tab before the trip falls into this gap
             else:
                 self._finish()
+        if self._visit == self._broken_visit != visit:
+            self._publish(error=None)                  # its write error is over once you leave it
         self._visit = visit
         if zone:
             if is_town(zone, instance):
@@ -209,6 +212,7 @@ class ZoneRecorder(StatefulThread):
                 self._finish()
             elif wanted:
                 log.info("recording started")
+        self._publish(paused=self._held and self._on)    # with recording off, nothing is paused
         if requested != self._visit:
             self._change_visit(requested)
         elif (self._on and self.video is None and self._visit[0] and not is_town(*self._visit)
@@ -237,7 +241,7 @@ class ZoneRecorder(StatefulThread):
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
             grabber = Grabber(self.cfg.monitor)
-            self._window = GameWindowCheck(mss_rect(grabber.monitor))
+            self._window = GameWindowCheck(mss_rect(grabber.monitor), follow=self.cfg.monitor == 0)
         except Exception as e:                       # mss or folder errors: report them, there's nothing to film
             log.exception("recorder failed to start")
             self._publish(status="error", error=str(e))
@@ -260,7 +264,7 @@ class ZoneRecorder(StatefulThread):
                 elif not self._window.game_in_front():
                     # you alt-tabbed out, or the game is on another monitor; never film other windows
                     self._not_filming(m0, self._window.reason)
-                    moved = self._window.reason == "game on another monitor"
+                    moved = self._window.reason == "game on another monitor" and not self._window.follow
                     if moved and m0 - last_monitor_check > MONITOR_CHECK_EVERY:
                         last_monitor_check = m0
                         grabber = self._new_monitor(grabber)
@@ -273,6 +277,8 @@ class ZoneRecorder(StatefulThread):
                     if disk_full:
                         self._not_filming(m0, "disk full")
                     else:
+                        if mss_rect(grabber.monitor) != self._window.monitor:      # the game moved (monitor 0)
+                            grabber.aim(self._window.monitor)
                         self._film(grabber.grab(), t0, m0)
                 self._loop_ok()
             except VideoWriteError as e:

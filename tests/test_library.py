@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from conftest import frame_at, make_world
+from poe2layout import __version__
 from poe2layout.files import read_json
 from poe2layout.library import META_VERSION, RunLibrary
 from poe2layout.render import map_picture, render_run_images
@@ -62,6 +63,7 @@ def test_save_and_reload(world, tmp_path):
         assert (res.folder / f).exists(), f
     meta = read_json(res.folder / "meta.json")
     assert meta["version"] == META_VERSION
+    assert meta["analyzer"] == __version__
     assert (meta["zone"], meta["instance"], meta["zone_code"], meta["seed"]) == \
         ("Clearfell", "G1_2_1628456714", "G1_2", 1628456714)
     assert meta["came_from"] == "Clearfell Encampment"

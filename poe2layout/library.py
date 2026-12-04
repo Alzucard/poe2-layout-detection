@@ -6,14 +6,18 @@ only kept in layouts.json, because layouts can merge as more runs come in.
 """
 from __future__ import annotations
 
+import msvcrt
+import os
 import shutil
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+from . import __version__
 from .files import imread, imwrite, read_json, safe_name, write_json_atomic
 from .labels import entrance_point, without_screen_fixed
 from .layouts import DEFAULT_THRESHOLDS, LayoutThresholds, MapVariants, group_runs
@@ -29,6 +33,7 @@ META_VERSION = 2
 MIN_MAP_PIXELS = 2000          # we don't save a map with fewer stable pixels than this
 MAX_SAVED_PATH_POINTS = 300    # meta.json keeps a thinned route (path.png is drawn from the full one)
 NEW, OLD = ".new", ".old"      # a run gets written into <id>.new and then swapped in (the earlier one becomes <id>.old)
+LAYOUTS = "layouts.json"
 
 
 def thinned(points: list) -> list:
@@ -50,6 +55,46 @@ class SaveResult:
     meta: dict
 
 
+def read_layouts(zone_dir: Path) -> dict:
+    """The zone's layouts.json ({} when there's none yet). Raises ValueError if it's corrupt."""
+    return read_json(zone_dir / LAYOUTS, default={})
+
+
+@contextmanager
+def layouts_lock(zone_dir: Path):
+    """Hold this while reading, changing and writing back a zone's layouts.json. The capture and the run browser both
+    change it, in two processes or in two threads of one, and without the lock one of them would write its older copy
+    over the other's change. It locks a byte of layouts.json.lock, which Windows lets go when the process ends, so a
+    crash never leaves it locked. Waits up to about 10 s for the other side, then raises OSError."""
+    fd = os.open(zone_dir / (LAYOUTS + ".lock"), os.O_RDWR | os.O_CREAT)
+    try:
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        try:
+            yield
+        finally:
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    finally:
+        os.close(fd)
+
+
+def load_run(folder: Path) -> SavedRun | None:
+    """A saved run with its map cleaned the same way for every run (the run browser compares maps like this too)."""
+    if not (folder / "meta.json").exists():
+        return None
+    img = imread(folder / "map.png")
+    if img is None:
+        log.warning("saved run %s skipped: map.png unreadable", folder)
+        return None
+    try:
+        meta = read_json(folder / "meta.json")
+    except (OSError, ValueError) as e:
+        log.warning("saved run %s skipped: meta.json unreadable (%s)", folder, e)
+        return None
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return SavedRun(folder, meta.get("instance") or folder.name, meta,
+                    MapVariants(denoise_map(gray, path=meta.get("path"))))
+
+
 class RunLibrary:
     """Not thread-safe; only the analysis thread uses it."""
 
@@ -68,7 +113,7 @@ class RunLibrary:
         return self.zone_dir(zone) / safe_name(run_id)
 
     def layouts_path(self, zone: str) -> Path:
-        return self.zone_dir(zone) / "layouts.json"
+        return self.zone_dir(zone) / LAYOUTS
 
     def count(self, zone: str) -> int:
         """How many runs of a zone are saved, without loading them (and without touching saves that were cut short)."""
@@ -137,6 +182,7 @@ class RunLibrary:
                         for i, (f, f_labels) in enumerate(zip(floors[1:], floor_labels[1:], strict=True), 2)]
         meta = {
             "version": META_VERSION,
+            "analyzer": __version__,              # the program version that made the run, to find runs worth redoing
             "zone": zone,
             "instance": run_id,
             "zone_code": instance.code,
@@ -177,7 +223,7 @@ class RunLibrary:
             self._forget_layout(zone, run_id)     # the bigger map gets sorted in from scratch, not by its old grouping
         if zone in self._cache:                   # the zone's loaded runs, with this one (re)loaded
             loaded = [r for r in self._cache[zone] if r.id != run_id]
-            run = self._load_run(folder)
+            run = load_run(folder)
             self._cache[zone] = sorted([*loaded, *([run] if run else [])], key=lambda r: r.folder)
         return SaveResult(folder, meta)
 
@@ -218,14 +264,17 @@ class RunLibrary:
 
     def _forget_layout(self, zone: str, run_id: str) -> None:
         """Drop a run from layouts.json so the next layouts() compares its (new) map again. The other runs keep their
-        groups, and a layout that two runs were linked into through this one stays joined."""
+        groups, and a layout that two runs were linked into through this one stays joined. A run placed by hand in
+        the run browser keeps its place: it's the same instance, so the same map."""
         f = self.layouts_path(zone)
         try:
-            known = read_json(f, default={})
-            if run_id in known:
-                del known[run_id]
-                write_json_atomic(f, known)
-                log.info("run %s of %r saved again with a bigger map - it is sorted into a layout again", run_id, zone)
+            with layouts_lock(f.parent):
+                known = read_layouts(f.parent)
+                if run_id in known and not known[run_id].get("manual"):
+                    del known[run_id]
+                    write_json_atomic(f, known)
+                    log.info("run %s of %r saved again with a bigger map - it is sorted into a layout again",
+                             run_id, zone)
         except (OSError, ValueError) as e:
             log.warning("could not update %s (%s)", f, e)
 
@@ -234,42 +283,48 @@ class RunLibrary:
         if zone in self._cache:
             self._cache[zone] = self._cache.pop(zone)          # most recently used last
             return self._cache[zone]
-        out = [r for r in map(self._load_run, self._run_folders(zone)) if r is not None]
+        out = [r for r in map(load_run, self._run_folders(zone)) if r is not None]
         self._cache[zone] = out
         while len(self._cache) > max(1, self.keep_zones):
             self._cache.pop(next(iter(self._cache)))
         return out
 
-    def _load_run(self, folder: Path) -> SavedRun | None:
-        if not (folder / "meta.json").exists():
-            return None
-        img = imread(folder / "map.png")
-        if img is None:
-            log.warning("saved run %s skipped: map.png unreadable", folder)
-            return None
-        try:
-            meta = read_json(folder / "meta.json")
-        except (OSError, ValueError) as e:
-            log.warning("saved run %s skipped: meta.json unreadable (%s)", folder, e)
-            return None
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        return SavedRun(folder, meta.get("instance") or folder.name, meta,
-                        MapVariants(denoise_map(gray, path=meta.get("path"))))
-
     def layouts(self, zone: str) -> dict[str, dict]:
-        """Sort the zone's runs into layouts (see layouts.group_runs) and keep the result in layouts.json."""
+        """Sort the zone's runs into layouts (see layouts.group_runs) and keep the result in layouts.json.
+
+        Comparing the maps can take seconds, so it happens outside layouts_lock, and the run browser can change
+        layouts.json meanwhile. Before writing, the file is read again under the lock, and if it changed, the runs are
+        grouped again from it (only the new runs get compared again, outside the lock too), so the browser's change is
+        kept and the browser never waits for a comparison."""
         f = self.layouts_path(zone)
-        try:
-            known = read_json(f, default={})
-        except (OSError, ValueError) as e:
-            log.warning("layouts.json of %r unreadable (%s) - regrouping all runs", zone, e)
-            known = {}
-        runs = self.runs(zone)
-        screens = {r.id: tuple(r.meta["screen"]) for r in runs if r.meta.get("screen")}
-        out, changed = group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, screens)
-        if changed:
+        known = self._read_layouts(zone)
+        while True:
+            notes = []                                   # only the grouping that is used gets logged
+            out, changed = self._group(zone, known, notes)
+            if not changed:
+                return out
             try:
-                write_json_atomic(f, out)
+                with layouts_lock(f.parent):
+                    now = self._read_layouts(zone)
+                    if now == known:
+                        write_json_atomic(f, out)
+                        break
             except OSError as e:
                 log.warning("could not write %s (%s)", f, e)
+                break
+            known = now
+        for note in notes:
+            log.info(note)
         return out
+
+    def _read_layouts(self, zone: str) -> dict:
+        try:
+            return read_layouts(self.zone_dir(zone))
+        except (OSError, ValueError) as e:
+            log.warning("layouts.json of %r unreadable (%s) - regrouping all runs", zone, e)
+            return {}
+
+    def _group(self, zone: str, known: dict, notes: list[str]) -> tuple[dict[str, dict], bool]:
+        runs = [r for r in self.runs(zone) if r.folder.is_dir()]   # the run browser may have moved one to the trash
+        screens = {r.id: tuple(r.meta["screen"]) for r in runs if r.meta.get("screen")}
+        return group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, screens, notes)

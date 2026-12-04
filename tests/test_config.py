@@ -2,7 +2,15 @@ import json
 
 import pytest
 
-from poe2layout.config import PROJECT_ROOT, Config, ConfigError, config_from_dict, load_config
+from poe2layout.config import (
+    PROJECT_ROOT,
+    Config,
+    ConfigError,
+    MoveError,
+    config_from_dict,
+    load_config,
+    move_to_userdata,
+)
 
 
 def test_defaults_when_no_file(tmp_path):
@@ -21,8 +29,8 @@ def test_paths_follow_data_dir(tmp_path):
     assert cfg.failed_video_dir == tmp_path / "videos" / "failed"
 
 
-def test_default_data_root_is_project(tmp_path):
-    assert Config().data_root == PROJECT_ROOT
+def test_default_data_root_is_userdata(tmp_path):
+    assert Config().data_root == PROJECT_ROOT / "userdata"
     cfg, _ = config_from_dict({"data_dir": "sub"})
     assert cfg.data_root == PROJECT_ROOT / "sub"
 
@@ -62,7 +70,7 @@ def test_unknown_keys_reported():
 
 @pytest.mark.parametrize("data", [
     {"monitor": "1"},
-    {"monitor": 0},
+    {"monitor": -1},
     {"debug_snapshots": 1},
     {"recorder": {"fps": 0}},
     {"recorder": {"fps": 0.1}},
@@ -161,7 +169,8 @@ def test_config_of_an_older_version_gets_the_new_settings(tmp_path):
     saved = json.loads(p.read_text(encoding="utf-8"))
     assert saved["gui"] is True and saved["runs_dir"] == "runs"
     assert saved["monitor"] == 2 and saved["recorder"]["fps"] == 5 and saved["my_note"] == "kept"
-    assert (tmp_path / "config.json.old").read_bytes() == before
+    assert (tmp_path / "userdata" / "config.json.old").read_bytes() == before
+    assert not (tmp_path / "config.json.old").exists()
     assert any("gui" in p and "runs_dir" in p and "config.json.old" in p for p in problems)
     assert any("my_note" in p for p in problems)                         # still reported, not removed
     assert load_config(p)[1] == ["unknown setting 'my_note' in config.json - ignored"]   # only updated once
@@ -183,7 +192,7 @@ def test_config_with_every_setting_is_left_alone(tmp_path):
     before = write_json(p, {**json.loads(EXAMPLE.read_text(encoding="utf-8")), "gui": False})
     cfg, problems = load_config(p)
     assert not cfg.gui and problems == []                                # turned off stays off
-    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+    assert p.read_bytes() == before and not (tmp_path / "userdata").exists()
 
 
 def test_config_with_a_bad_value_is_not_rewritten(tmp_path):
@@ -191,7 +200,7 @@ def test_config_with_a_bad_value_is_not_rewritten(tmp_path):
     before = write_json(p, {"recorder": {"fps": "fast"}})
     with pytest.raises(ConfigError):
         load_config(p)
-    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+    assert p.read_bytes() == before and not (tmp_path / "userdata").exists()
 
 
 def test_config_that_cant_be_updated_still_gets_the_new_settings(tmp_path, monkeypatch):
@@ -244,7 +253,7 @@ def test_config_with_a_section_that_is_not_an_object_is_not_rewritten(tmp_path):
     before = write_json(p, {"recorder": 5})
     with pytest.raises(ConfigError):
         load_config(p)
-    assert p.read_bytes() == before and not (tmp_path / "config.json.old").exists()
+    assert p.read_bytes() == before and not (tmp_path / "userdata").exists()
 
 
 @pytest.mark.parametrize("example", ["{broken", "[1, 2]"])
@@ -264,3 +273,67 @@ def test_updated_config_stays_readable(tmp_path):
     text = p.read_text(encoding="utf-8")
     assert '"D:/Spiele/Übung"' in text                        # not \u00dc
     assert text.startswith('{\n  "') and text.endswith("}\n")  # indented, one setting per line
+
+
+def test_files_of_an_older_version_move_into_userdata(tmp_path):
+    for d in ("runs/Clearfell/G1_2_1", "logs", "dataset", "videos", "trash"):
+        (tmp_path / d).mkdir(parents=True)
+    (tmp_path / "runs/Clearfell/G1_2_1/map.png").write_bytes(b"png")
+    for f in ("learned_exits.json", "zones_suggestions.json", "config.json.old", "config.json"):
+        (tmp_path / f).write_text("{}", encoding="utf-8")
+    problems = move_to_userdata(tmp_path)
+    assert (tmp_path / "userdata/runs/Clearfell/G1_2_1/map.png").read_bytes() == b"png"
+    assert sorted(p.name for p in (tmp_path / "userdata").iterdir()) == sorted(
+        ["runs", "logs", "dataset", "videos", "trash", "learned_exits.json", "zones_suggestions.json",
+         "config.json.old"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.json", "userdata"]
+    assert len(problems) == 1 and "runs" in problems[0] and "learned_exits.json" in problems[0]
+    assert move_to_userdata(tmp_path) == []                              # only once
+
+
+def test_move_into_userdata_keeps_what_is_already_there(tmp_path):
+    (tmp_path / "userdata").mkdir()
+    (tmp_path / "userdata" / "config.json.old").write_text("new", encoding="utf-8")
+    (tmp_path / "config.json.old").write_text("old", encoding="utf-8")
+    problems = move_to_userdata(tmp_path)
+    assert (tmp_path / "userdata" / "config.json.old").read_text(encoding="utf-8") == "new"
+    assert (tmp_path / "config.json.old").read_text(encoding="utf-8") == "old"
+    assert any("config.json.old" in p and "already" in p for p in problems)
+
+
+def test_move_into_userdata_that_fails_stops_the_start(tmp_path, monkeypatch):
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "logs").mkdir()
+    rename = type(tmp_path).rename
+
+    def runs_in_use(self, target):
+        if self.name == "runs":
+            raise PermissionError("in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(type(tmp_path), "rename", runs_in_use)
+    with pytest.raises(MoveError, match=r"runs \(in use\)"):
+        load_config(tmp_path / "config.json")
+    assert (tmp_path / "runs").is_dir() and not (tmp_path / "userdata" / "runs").exists()
+    assert (tmp_path / "userdata" / "logs").is_dir()                       # what did move stays moved
+
+
+def test_load_config_moves_the_older_files_first(tmp_path):
+    p = tmp_path / "config.json"
+    (tmp_path / "config.json.old").write_text("backup of an earlier update", encoding="utf-8")
+    (tmp_path / "learned_exits.json").write_text("{}", encoding="utf-8")
+    before = write_json(p, CONFIG_1_0)
+    cfg, problems = load_config(p)
+    assert cfg.gui                                                         # updated as well
+    assert (tmp_path / "userdata" / "learned_exits.json").is_file()
+    assert (tmp_path / "userdata" / "config.json.old").read_bytes() == before   # the newest backup
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["config.json", "userdata"]
+    assert problems[0] == "moved learned_exits.json, config.json.old from the project folder into userdata/"
+
+
+def test_load_config_leaves_the_project_folder_alone_with_a_data_dir(tmp_path):
+    p = tmp_path / "config.json"
+    write_json(p, {**json.loads(EXAMPLE.read_text(encoding="utf-8")), "data_dir": str(tmp_path / "elsewhere")})
+    (tmp_path / "runs").mkdir()
+    load_config(p)
+    assert (tmp_path / "runs").is_dir() and not (tmp_path / "userdata").exists()

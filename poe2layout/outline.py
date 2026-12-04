@@ -1,6 +1,8 @@
 """Finds the Tab map's outline of the walkable area (thin blue lines) in a screen frame, and cleans up stitched maps."""
 from __future__ import annotations
 
+from collections import deque
+
 import cv2
 import numpy as np
 
@@ -16,10 +18,13 @@ DEFAULT_MAP_AREA = ((0.0, 0.096), (0.69, 0.096), (0.69, 0.205), (1.0, 0.205), (1
                     (0.895, 0.833), (0.708, 0.833), (0.708, 0.91), (0.315, 0.91), (0.315, 0.72), (0.0, 0.72))
 MapArea = tuple[tuple[float, float], ...]
 
-# The bottom HUD (orb ornaments, skill bar) barely changes. Without a tint its B/R and G/R means are about 0.91 and
-# 0.87. Blue-light filters (f.lux, Night Light) tint the whole capture warm, which turns the blue outline beige.
-HUD_REFERENCE_RATIOS = (0.91, 0.87)
+# The bottom HUD (orb ornaments, skill bar) barely changes. Without a tint its B/R and G/R means are about 0.96 and
+# 0.90 (median of 746 training frames; 0.91 and 0.87 before Dec 2026 left every estimate 4-9% short). Blue-light
+# filters (f.lux, Night Light) tint the whole capture warm, which turns the blue outline beige. Even a mild tint (blue
+# x0.8) leaves only 18% of the outline.
+HUD_REFERENCE_RATIOS = (0.96, 0.90)
 HUD_BANDS = ((0.86, 1.0, 0.0, 0.27), (0.86, 1.0, 0.73, 1.0))     # (y0, y1, x0, x1) as screen fractions
+CAST_FRAMES = 120          # VideoColorCast takes the median of this many latest frames (a minute at 2 fps)
 
 # A black screen is when this share of the map area is darker than BLACK_LEVEL in all channels. Across 1158 recorded
 # frames, the darkest normal frame (the full-screen map view) came to 90%.
@@ -90,22 +95,54 @@ def view_shift(frame: np.ndarray) -> int:
     return (panel_edge(frame.shape[0]) // 2) * (int(left) - int(right))
 
 
-def color_gains(frame: np.ndarray) -> tuple[float, float]:
-    """Per-channel gains (B, G) that undo a warm colour cast, estimated from the bottom HUD, which barely changes."""
+def hud_ratios(frame: np.ndarray) -> tuple[float, float] | None:
+    """The bottom HUD's B/R and G/R means, or None on a loading screen or black frame (nothing to judge)."""
     h, w = frame.shape[:2]
     px = np.concatenate([frame[int(y0 * h):int(y1 * h):4, int(x0 * w):int(x1 * w):4].reshape(-1, 3)
                          for y0, y1, x0, x1 in HUD_BANDS]).astype(np.float32)
     b, g, r = px.mean(0)
-    if r < 8:   # a loading screen or black frame, nothing to judge
+    return None if r < 8 else (float(b / max(r, 1e-3)), float(g / max(r, 1e-3)))
+
+
+def gains_for(ratios: tuple[float, float] | None) -> tuple[float, float]:
+    """Per-channel gains (B, G) that undo a warm colour cast, given the HUD's colour ratios."""
+    if ratios is None:
         return 1.0, 1.0
-    gb = float(np.clip(HUD_REFERENCE_RATIOS[0] * r / max(b, 1e-3), 1.0, 3.0))
-    gg = float(np.clip(HUD_REFERENCE_RATIOS[1] * r / max(g, 1e-3), 1.0, 2.0))
-    # small deviations are normal (skill icons, life and mana levels), so only correct a clear cast
-    return (gb if gb > 1.25 else 1.0), (gg if gb > 1.25 and gg > 1.08 else 1.0)
+    gb = float(np.clip(HUD_REFERENCE_RATIOS[0] / max(ratios[0], 1e-3), 1.0, 3.0))
+    gg = float(np.clip(HUD_REFERENCE_RATIOS[1] / max(ratios[1], 1e-3), 1.0, 2.0))
+    # Small deviations are normal (skill icons, life and mana levels), so only correct a clear cast. On 166 training
+    # frames this corrects 4% of the untinted ones (which costs their outline nothing) and 99% of those with a mild
+    # tint (blue x0.9, green x0.95).
+    return (gb if gb > 1.08 else 1.0), (gg if gb > 1.08 and gg > 1.04 else 1.0)
 
 
-def neutralize_color_cast(frame: np.ndarray) -> np.ndarray:
-    gb, gg = color_gains(frame)
+def color_gains(frame: np.ndarray) -> tuple[float, float]:
+    """The gains for one frame on its own, estimated from its bottom HUD, which barely changes."""
+    return gains_for(hud_ratios(frame))
+
+
+class VideoColorCast:
+    """The colour-cast estimate of a video: the median of the HUD ratios of its last CAST_FRAMES frames. The HUD's
+    colours change from frame to frame (life and mana levels, skill icons), so one frame is often 5-15% off, while
+    the median of a visit's first five training frames came within 2% for 80% of 59 visits. The outline needs about
+    2%: an estimate 4% short leaves only 30-60% of it."""
+
+    def __init__(self):
+        self._ratios: deque[tuple[float, float]] = deque(maxlen=CAST_FRAMES)
+
+    def gains(self, frame: np.ndarray) -> tuple[float, float]:
+        r = hud_ratios(frame)
+        if r is not None:
+            self._ratios.append(r)
+        if not self._ratios:
+            return 1.0, 1.0
+        b, g = np.median(np.array(self._ratios), axis=0)
+        return gains_for((float(b), float(g)))
+
+
+def neutralize_color_cast(frame: np.ndarray, gains: tuple[float, float] | None = None) -> np.ndarray:
+    """gains: from VideoColorCast; None estimates them from this frame alone."""
+    gb, gg = color_gains(frame) if gains is None else gains
     if gb == 1.0 and gg == 1.0:
         return frame
 
@@ -116,11 +153,13 @@ def neutralize_color_cast(frame: np.ndarray) -> np.ndarray:
     return cv2.merge((cv2.LUT(b, lut(gb)), cv2.LUT(g, lut(gg)), r))
 
 
-def outline_mask(frame: np.ndarray, area: MapArea = DEFAULT_MAP_AREA) -> np.ndarray:
+def outline_mask(frame: np.ndarray, area: MapArea = DEFAULT_MAP_AREA,
+                 gains: tuple[float, float] | None = None) -> np.ndarray:
     """The thin blue outline of the walkable area (uint8, 0 or 255). Glows and blobs (portals, skill effects), the
-    HUD, the minimap and open side panels (blue gem sockets and mod text) are removed."""
+    HUD, the minimap and open side panels (blue gem sockets and mod text) are removed. gains: the colour-cast
+    correction (see VideoColorCast); None estimates it from this frame alone."""
     left, right = panel_sides(frame)
-    frame = neutralize_color_cast(frame)
+    frame = neutralize_color_cast(frame, gains)
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     m = cv2.inRange(hsv, OUTLINE_HSV_LO, OUTLINE_HSV_HI)
     # On bright ground (sunlit sand) the see-through outline turns a pale lavender and falls outside the fixed colour

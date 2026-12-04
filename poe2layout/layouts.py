@@ -199,7 +199,8 @@ def _same_screen(a: tuple | None, b: tuple | None) -> bool:
 
 def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                thresholds: LayoutThresholds = DEFAULT_THRESHOLDS,
-               screens: dict[str, tuple[int, int]] | None = None) -> tuple[dict[str, dict], bool]:
+               screens: dict[str, tuple[int, int]] | None = None,
+               notes: list[str] | None = None) -> tuple[dict[str, dict], bool]:
     """Sort runs [(instance id, maps)] into layouts. `known` is the previous result (layouts.json): runs found there
     keep their group, so each new run is only compared against the others once. A run that fits several groups joins
     them together (two runs that explored different halves get linked by a third one that saw both).
@@ -207,13 +208,20 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
     screens: {instance id: screen size}. Runs filmed at different sizes are never compared. A run without a size
     (saved before we recorded it) is compared with all of them.
 
-    Returns ({instance id: {"layout", "orientation", "mirrored"}}, changed)."""
+    A run with "manual": true was placed by hand in the run browser. Its layout is never joined to another one here
+    (a new run that fits it still joins it), so a run split out by hand stays apart.
+
+    notes: when given, the line about each new run goes there instead of into the log (see RunLibrary.layouts).
+
+    Returns ({instance id: {"layout", "orientation", "mirrored"[, "manual"]}}, changed)."""
     ids = {n for n, _ in runs}
     maps = dict(runs)
     screens = screens or {}
     groups = {n: g["layout"] for n, g in known.items()
               if n in ids and isinstance(g, dict) and g.get("orientation") in TRANSFORMS}
     orient = {n: known[n]["orientation"] for n in groups}
+    manual = {n for n in groups if known[n].get("manual")}
+    pinned = {groups[n] for n in manual}        # these layouts keep their letter, since they never merge
     gscreen: dict[str, tuple] = {}              # group -> screen size (a group never mixes sizes; None means unknown)
     for m, g in groups.items():
         if m in screens:
@@ -237,7 +245,7 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                 (gscreen[g] for g in sorted(hits, key=layout_order) if g in gscreen), None)
             hits = {g: tf for g, tf in hits.items() if _same_screen(gscreen.get(g), size)}
             for g, tf in hits.items():
-                if g == keep:
+                if g == keep or g in pinned or keep in pinned:
                     continue
                 # turns group g's reference into keep's: undo this run's turn against g, then apply keep's
                 d = transform_then(transform_inverse(tf), hits[keep])
@@ -252,8 +260,12 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
             gscreen[groups[n]] = tuple(size)
         changed = True
         turn = f", {orient[n]}{' (mirrored)' if is_mirrored(orient[n]) else ''}" if orient[n] != "id" else ""
-        log.info("run %s of %r is layout %s%s%s", n, zone, groups[n], "" if hits else " (new layout)", turn)
-    out = {n: {"layout": groups[n], "orientation": orient[n], "mirrored": is_mirrored(orient[n])}
-           for n in sorted(groups)}
+        note = f"run {n} of {zone!r} is layout {groups[n]}{'' if hits else ' (new layout)'}{turn}"
+        if notes is None:
+            log.info(note)
+        else:
+            notes.append(note)
+    out = {n: {"layout": groups[n], "orientation": orient[n], "mirrored": is_mirrored(orient[n]),
+               **({"manual": True} if n in manual else {})} for n in sorted(groups)}
     changed |= any(known.get(n) != g for n, g in out.items())
     return out, changed

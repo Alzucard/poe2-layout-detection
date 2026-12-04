@@ -1,5 +1,5 @@
-"""Windows calls: DPI awareness, "is the game in front, on the filmed monitor?", only one running copy at a time, and
-thread priority."""
+"""Windows calls: DPI awareness, "is the game in front, on the filmed monitor?", only one running copy at a time,
+thread priority, and the recording icon's window (click-through, left out of screen captures)."""
 from __future__ import annotations
 
 import ctypes
@@ -33,6 +33,11 @@ _declare(user32.GetForegroundWindow, wintypes.HWND)
 _declare(user32.GetDesktopWindow, wintypes.HWND)
 _declare(user32.GetWindowThreadProcessId, wintypes.DWORD, wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 _declare(user32.SetProcessDPIAware, wintypes.BOOL)
+try:                                                   # Windows 10 1607 and newer
+    _declare(user32.GetThreadDpiAwarenessContext, wintypes.HANDLE)
+    _declare(user32.GetAwarenessFromDpiAwarenessContext, ctypes.c_int, wintypes.HANDLE)
+except AttributeError:
+    pass
 _declare(user32.RegisterHotKey, wintypes.BOOL, wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT)
 _declare(user32.UnregisterHotKey, wintypes.BOOL, wintypes.HWND, ctypes.c_int)
 _declare(user32.GetMessageW, wintypes.BOOL, ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT,
@@ -48,24 +53,47 @@ class MONITORINFO(ctypes.Structure):
 
 _declare(user32.MonitorFromWindow, wintypes.HANDLE, wintypes.HWND, wintypes.DWORD)
 _declare(user32.GetMonitorInfoW, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(MONITORINFO))
+_declare(user32.GetAncestor, wintypes.HWND, wintypes.HWND, wintypes.UINT)
+_declare(user32.GetWindowLongPtrW, ctypes.c_ssize_t, wintypes.HWND, ctypes.c_int)
+_declare(user32.SetWindowLongPtrW, ctypes.c_ssize_t, wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
+_declare(user32.SetWindowDisplayAffinity, wintypes.BOOL, wintypes.HWND, wintypes.DWORD)
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_ALREADY_EXISTS = 183
 THREAD_PRIORITY_BELOW_NORMAL = -1
 MONITOR_DEFAULTTONEAREST = 2
+PROCESS_PER_MONITOR_DPI_AWARE = 2
+GA_ROOT = 2
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x20, 0x80, 0x80000, 0x8000000
+WDA_EXCLUDEFROMCAPTURE = 0x11             # Windows 10 2004 and later
 
 Rect = tuple[int, int, int, int]          # left, top, right, bottom (screen pixels)
 
 
 def set_dpi_aware() -> None:
-    """Make screen coordinates real pixels, so captures line up on scaled displays."""
+    """Make screen coordinates real pixels on every monitor, so the filmed rectangle is the whole monitor even when
+    the monitors are scaled differently (e.g. 100% and 150%)."""
     try:
-        ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
+        ctypes.WinDLL("shcore").SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE)
     except (AttributeError, OSError):
         try:
             user32.SetProcessDPIAware()
         except (AttributeError, OSError):
             pass
+    awareness = dpi_awareness()
+    if awareness is not None and awareness != PROCESS_PER_MONITOR_DPI_AWARE:
+        log.warning("Windows didn't let this program see every monitor in real pixels (DPI awareness %d) - with "
+                    "monitors scaled differently the video may show only part of the game's monitor", awareness)
+
+
+def dpi_awareness() -> int | None:
+    """0 unaware, 1 aware of the main monitor's scaling, 2 aware of each monitor's (what we need); None before
+    Windows 10 1607, which can't tell."""
+    try:
+        return user32.GetAwarenessFromDpiAwarenessContext(user32.GetThreadDpiAwarenessContext())
+    except AttributeError:
+        return None
 
 
 def lower_thread_priority() -> None:
@@ -105,12 +133,24 @@ def mss_rect(monitor: dict) -> Rect:
     return monitor["left"], monitor["top"], monitor["left"] + monitor["width"], monitor["top"] + monitor["height"]
 
 
+def make_overlay(hwnd) -> bool:
+    """Make a window (or its top-level window) click-through and never active, and leave it out of screen captures.
+    False when it can't be left out of captures (Windows older than 10 2004)."""
+    top = user32.GetAncestor(hwnd, GA_ROOT) or hwnd
+    style = user32.GetWindowLongPtrW(top, GWL_EXSTYLE)
+    user32.SetWindowLongPtrW(top, GWL_EXSTYLE,
+                             style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+    return bool(user32.SetWindowDisplayAffinity(top, WDA_EXCLUDEFROMCAPTURE))
+
+
 class GameWindowCheck:
     """Is Path of Exile the foreground window, on the filmed monitor? If we can't tell, the answer is no: we only
-    film the screen when it definitely shows the game, never other windows. `reason` says why not."""
+    film the screen when it definitely shows the game, never other windows. `reason` says why not. With follow on,
+    the filmed monitor is the one the game is on: when the game moves, `monitor` moves with it."""
 
-    def __init__(self, monitor: Rect | None = None):
+    def __init__(self, monitor: Rect | None = None, follow: bool = False):
         self.monitor = monitor                            # the filmed monitor; None means don't check
+        self.follow = follow
         self.reason = ""
         self._cache: dict[tuple[int, int], bool] = {}     # (window, process id) -> is it the game
         self._failure_logged = False
@@ -123,11 +163,18 @@ class GameWindowCheck:
             if not self._is_game(hwnd):
                 self.reason = "game not in front"
                 return False
-            if self.monitor is not None and window_monitor_rect(hwnd) != self.monitor:
+            rect = window_monitor_rect(hwnd) if self.monitor is not None else None
+            if self.follow and rect is not None and rect != self.monitor:
+                log.info("the game is on the monitor at %s - filming that one", rect)
+                self.monitor = rect
+            if self.monitor is not None and rect != self.monitor:
                 self.reason = "game on another monitor"
-                if not self._elsewhere_logged:
+                if not self._elsewhere_logged and self.follow:
+                    log.warning("cannot tell which monitor the game is on - not filming until it can")
+                    self._elsewhere_logged = True
+                elif not self._elsewhere_logged:
                     log.warning("the game is on another monitor than the one filmed (%s) - set \"monitor\" in "
-                                "config.json; not filming meanwhile", self.monitor)
+                                "config.json to 0 to film the game's monitor; not filming meanwhile", self.monitor)
                     self._elsewhere_logged = True
                 return False
             self.reason, self._elsewhere_logged = "", False

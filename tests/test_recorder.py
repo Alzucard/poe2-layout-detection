@@ -6,9 +6,11 @@ import pytest
 
 from conftest import wait_for
 from poe2layout import recorder as recorder_module
+from poe2layout import winapi
 from poe2layout.analyzer import leftover_videos, read_visit_file
 from poe2layout.config import config_from_dict
 from poe2layout.recorder import ZoneRecorder, ZoneVideo
+from poe2layout.winapi import mss_rect
 from poe2layout.zones import Instance
 
 FRAME = np.zeros((64, 96, 3), np.uint8)
@@ -139,7 +141,8 @@ class FakeGrabber:
 
 
 class FakeWindow:
-    def __init__(self, rect):
+    def __init__(self, rect, follow=False):
+        self.monitor, self.follow = rect, follow
         self.front, self.reason = True, "game not in front"
 
     def game_in_front(self):
@@ -260,8 +263,8 @@ class MonitorWindow:
     """The game is in front, on a monitor of the size given by `screen`."""
     screen = (0, 0, 96, 64)
 
-    def __init__(self, rect):
-        self.monitor, self.reason = rect, ""
+    def __init__(self, rect, follow=False):
+        self.monitor, self.follow, self.reason = rect, follow, ""
 
     def game_in_front(self):
         ok = self.monitor == MonitorWindow.screen
@@ -277,6 +280,7 @@ def test_resolution_change_keeps_filming(recorder, monkeypatch):
     monkeypatch.setattr(recorder_module, "MONITOR_CHECK_EVERY", 0.0)
     monkeypatch.setattr(MonitorGrabber, "rect", (0, 0, 96, 64))
     monkeypatch.setattr(MonitorWindow, "screen", (0, 0, 96, 64))
+    r.cfg.monitor = 1                                         # a chosen monitor, not the game's (0)
     r._disk_full = lambda: False
     r.interval = 0.01
     r.set_zone(*A)
@@ -290,6 +294,79 @@ def test_resolution_change_keeps_filming(recorder, monkeypatch):
         r.stop()
         r.join(timeout=5)
     assert len(done) == 2                                     # carried on in a new video at the new size
+
+
+class AimedGrabber:
+    """Films the rectangle it's aimed at, like mss: the frame has that rectangle's size."""
+
+    def __init__(self, monitor):
+        self.monitor = {"left": 0, "top": 0, "width": 96, "height": 64}         # the main monitor
+        self.filmed = []
+
+    def aim(self, rect):
+        self.monitor = {"left": rect[0], "top": rect[1], "width": rect[2] - rect[0], "height": rect[3] - rect[1]}
+
+    def grab(self):
+        self.filmed.append(mss_rect(self.monitor))
+        return np.zeros((self.monitor["height"], self.monitor["width"], 3), np.uint8)
+
+    def close(self):
+        pass
+
+
+def filmed_now(grabber, rect):
+    """Wait (up to 5 s) until the grabber films rect."""
+    end = time.monotonic() + 5
+    while grabber.filmed[-1] != rect:
+        assert time.monotonic() < end, f"still filming {grabber.filmed[-1]}, not {rect}"
+        time.sleep(0.01)
+
+
+def test_films_the_monitor_the_game_is_on_and_follows_it(recorder, monkeypatch):
+    r, done = recorder                                        # monitor 0, the default
+    game = [(96, 0, 192, 64)]                                 # the game is on the second monitor, right of the main one
+    grabbers = []
+    monkeypatch.setattr(recorder_module, "Grabber", lambda monitor: grabbers.append(AimedGrabber(monitor)) or
+                        grabbers[-1])
+    monkeypatch.setattr(winapi, "window_monitor_rect", lambda hwnd: game[0])
+    monkeypatch.setattr(winapi.GameWindowCheck, "_is_game", lambda self, hwnd: True)
+    r._disk_full = lambda: False
+    r.interval = 0.01
+    r.set_zone(*A)
+    r.start()
+    try:
+        wait_for(r, result="filming", filming=True)
+        game[0] = (-96, 0, 0, 64)                             # moved to a third monitor of the same size
+        filmed_now(grabbers[0], game[0])
+        game[0] = (192, 0, 240, 32)                           # and to a smaller one
+        filmed_now(grabbers[0], game[0])
+    finally:
+        r.stop()
+        r.join(timeout=5)
+    filmed = grabbers[0].filmed
+    assert filmed[0] == (96, 0, 192, 64)                      # never the main monitor, where the game isn't
+    assert set(filmed) == {(96, 0, 192, 64), (-96, 0, 0, 64), (192, 0, 240, 32)}
+    assert len(done) == 2                                     # the same size carries on, a new size is a new video
+
+
+def test_chosen_monitor_does_not_follow_the_game(recorder, monkeypatch):
+    r, done = recorder
+    r.cfg.monitor = 1
+    grabbers = []
+    monkeypatch.setattr(recorder_module, "Grabber", lambda monitor: grabbers.append(AimedGrabber(monitor)) or
+                        grabbers[-1])
+    monkeypatch.setattr(winapi, "window_monitor_rect", lambda hwnd: (96, 0, 192, 64))
+    monkeypatch.setattr(winapi.GameWindowCheck, "_is_game", lambda self, hwnd: True)
+    r._disk_full = lambda: False
+    r.interval = 0.01
+    r.set_zone(*A)
+    r.start()
+    try:
+        wait_for(r, result="game on another monitor", filming=False)
+    finally:
+        r.stop()
+        r.join(timeout=5)
+    assert not any(g.filmed for g in grabbers) and done == []
 
 
 def test_town_trip_keeps_where_you_came_from(recorder):
@@ -368,6 +445,29 @@ def test_alt_tab_before_a_town_trip_is_one_gap(recorder):
     assert sum(json.loads(line).get("gap", False) for line in lines) == 1
 
 
+def test_write_error_is_cleared_when_you_leave_the_visit(recorder, monkeypatch):
+    r, _ = recorder
+    monkeypatch.setattr(recorder_module, "Grabber", FakeGrabber)
+    monkeypatch.setattr(recorder_module, "GameWindowCheck", FakeWindow)
+    monkeypatch.setattr(recorder_module, "mss_rect", lambda monitor: (0, 0, 96, 64))
+
+    def write(self, frame, t):
+        raise recorder_module.VideoWriteError("cannot write HFYU video")
+
+    monkeypatch.setattr(ZoneVideo, "write", write)
+    r._disk_full = lambda: False
+    r.interval = 0.01
+    r.set_zone(*A)
+    r.start()
+    try:
+        wait_for(r, result="video cannot be written", error="cannot write HFYU video")
+        r.set_zone(*TOWN)
+        wait_for(r, result="town", error=None)
+    finally:
+        r.stop()
+        r.join(timeout=5)
+
+
 def test_video_that_could_not_restart_after_a_resize_is_tried_again(recorder, monkeypatch):
     r, done = recorder
     r._change_visit(TOWN)
@@ -439,12 +539,23 @@ def test_pause_keeps_the_video_and_starting_a_recording_ends_it(manual):
     r.toggle_pause()
     r._follow()
     assert r._held and r.video.visit == A and done == []        # paused, but the video stays open
+    assert r.get_state()["paused"]                               # the recording icon shows it
     r.set_recording(False)
     r._follow()
     assert r.video is None and len(done) == 1                    # stopping still finishes it
+    assert not r.get_state()["paused"]                           # recording off: the icon says off, not paused
     r.set_recording(True)
     r._follow()
     assert not r._held and r.video.visit == A                    # a new recording isn't paused
+    assert not r.get_state()["paused"]
+
+
+def test_pause_while_recording_is_off_does_not_show_paused(manual):
+    r, _ = manual
+    r.set_zone(*A)
+    r.toggle_pause()
+    r._follow()
+    assert r._held and not r.get_state()["paused"]               # nothing is filmed, so nothing is paused
 
 
 def test_toggle_recording_starts_and_stops(manual):

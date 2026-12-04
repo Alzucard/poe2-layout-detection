@@ -22,11 +22,14 @@ it never runs OCR on the live game: text is only read from the recorded videos, 
 ```
 run.bat            capture while you play
 analyze.bat        only analyze the videos left in the video folder
+run.bat coverage   show which zones need runs (see "Coverage" below)
+browse.bat         look through the saved runs and fix how they are grouped into layouts
 ```
 
 The first start creates `.venv` (Python 3.14) and installs `requirements.txt`; when `requirements.txt` changes,
 the next start installs it again. Play in **Windowed Fullscreen** and keep the **Tab map** open while you
-explore. Turn off blue-light filters (f.lux, Windows Night Light) while filming: their warm tint can hide most
+explore, without changing the Tab map's zoom: runs filmed at another zoom never match the layouts of
+earlier runs. Turn off blue-light filters (f.lux, Windows Night Light) while filming: their warm tint can hide most
 of the blue map outline. A line in the console shows the zone, how much has been filmed and how far the
 analysis is.
 
@@ -36,6 +39,13 @@ you enter automatically instead, set `"recorder": {"manual": false}`.
 
 **ctrl+alt+p** (`hotkeys.pause`) pauses filming without ending the video, and pressing it again goes on with the
 same video. The analysis treats the pause like a town trip and finds your position again afterwards.
+
+A small icon in the top left corner of the game shows whether it's filming: a red dot while filming, white bars
+while paused, and a small grey dot otherwise (recording off, in town, no zone). It flashes a ring for a second
+when that changes, and it's only there while the game is in front. Clicks go through it, and it's left out of the
+videos (on Windows older than 10 2004 it can't be; it then sits outside the part of the screen the analysis reads).
+Set `overlay.corner` to move it, or `"overlay": {"enabled": false}` to turn it off. It needs Tcl/Tk like the window
+below.
 
 Stop with **Ctrl+C** in the console or **ctrl+alt+q** (works while the game has focus). The zone you are in and
 any videos still waiting are analyzed before the program exits; press Ctrl+C again to skip that. Videos that were
@@ -48,6 +58,22 @@ while the last videos are analyzed leaves them for the next start, like a second
 (**...**) is open the capture goes on, but Quit only takes effect once you close the picker. The window needs Tcl/Tk,
 which the Python installer includes unless you untick it; without it, the capture runs without the window.
 
+`browse.bat` (`python -m poe2layout browse`, or the **Runs** button of the `gui` window) starts the run browser: the
+zones, their layouts and their runs. A selected run shows its labels, path, map and floors pictures and what
+`meta.json` says about it. When the grouping is wrong you can fix it there:
+
+- **Merge 2 layouts**: select two layouts of one zone (Ctrl+click) and move the runs of the later one into the
+  earlier one. How they are turned against each other comes from comparing the first run of each. Before anything
+  is written you see how well they fit and which turn was found, and a second question when the maps don't look
+  like one layout (then the turn may be wrong too).
+- **Split run out**: the selected run gets a new layout of its own.
+- **Delete run**: moves the run's folder to `trash/<Zone>/` in `data_dir` (not in `runs/`, so it never gets
+  shared with the runs), after asking. Empty that folder yourself.
+
+The browser is a program of its own, so it works whether a capture is running or not, and the capture never waits
+for it (the **Runs** button starts it the same way, and doesn't start a second one while it's open). Runs you merged or split keep their place: the automatic grouping never joins a layout holding
+such a run to another one, and a run saved again with a bigger map stays where you put it.
+
 ## Settings
 
 Copy `config.example.json` to `config.json` and change what you need. `config.json` is your own file and is not
@@ -55,15 +81,15 @@ in git. Unknown keys are reported in the log, wrong values stop the program with
 
 At every start, settings that `config.json` lacks are added to it from `config.example.json` (so new settings
 show up after an update, like `gui`), and settings of older versions get their new name. The previous file is kept
-as `config.json.old`. To turn something off, set it (`"gui": false`) instead of deleting it: a deleted setting
+as `userdata/config.json.old`. To turn something off, set it (`"gui": false`) instead of deleting it: a deleted setting
 comes back on the next start.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `monitor` | `1` | monitor the game runs on (1 = main) |
+| `monitor` | `0` | monitor to film: `0` = the one the game is on (it follows the game to another monitor), `1` = main, `2` = the next, ... |
 | `client_log` | found automatically | path to `Path of Exile 2/logs/Client.txt` |
 | `poll_interval` | `0.4` | seconds between reads of the game log |
-| `data_dir` | project folder | where `runs/`, `logs/`, `dataset/`, `videos/` and `learned_exits.json` go (`runs_dir` and `recorder.video_dir` can point elsewhere) |
+| `data_dir` | `userdata` in the project folder | where `runs/`, `logs/`, `dataset/`, `videos/`, `trash/`, `learned_exits.json` and `zones_suggestions.json` go (`runs_dir` and `recorder.video_dir` can point elsewhere) |
 | `runs_dir` | `runs` | where the runs are saved (relative paths are inside `data_dir`) |
 | `log_level` | `INFO` | `DEBUG` logs every frame decision of the map stitching |
 | `debug_snapshots` | `false` | save frame + outline to `logs/snapshots` when tracking gets lost |
@@ -78,13 +104,16 @@ comes back on the next start.
 | `recorder.manual` | `true` | only film between presses of `hotkeys.record`; `false` films every zone you enter, which might be against the game's Terms of Service |
 | `analysis.ocr_every` | `1.0` | seconds of video between label reads |
 | `analysis.keep_instances` | `2` | analyzed instances kept in memory, so coming back to one continues its map |
+| `analysis.keep_videos` | `false` | move analyzed videos (with their visit file) to `<video_dir>/kept/` instead of deleting them, e.g. to analyze them again later; move one back to the video folder to do that |
 | `analysis.map_area` | built in | screen polygon the Tab map is read from (screen fractions) |
 | `training_frames.enabled` | `false` | keep raw frames of the zone videos for training (see below) |
 | `training_frames.every` | `4.0` | seconds of video between kept frames |
 | `training_frames.max_mb` | `3000` | stop keeping frames above this |
 | `training_frames.jpeg_quality` | `95` | |
+| `overlay.enabled` | `true` | show the recording icon over the game (see above) |
+| `overlay.corner` | `top_left` | where the icon is: `top_left`, `top_right`, `bottom_left` or `bottom_right` |
 
-The log is written to `logs/capture.log` (5 MB, the last 5 kept). The status line is only shown in the console.
+The log is written to `userdata/logs/capture.log` (5 MB, the last 5 kept). The status line is only shown in the console.
 
 ## What happens
 
@@ -93,9 +122,9 @@ The log is written to `logs/capture.log` (5 MB, the last 5 kept). The status lin
    continues the same map: a trip to town only pauses the zone's video, and the zone counts as finished once
    you enter a different one.
 2. **Filming** (`recorder.py`): twice a second the screen is written to a lossless video of this zone visit,
-   only while the game is in front on the filmed monitor (`monitor` in `config.json`); towns and hideouts are
-   not filmed. Next to it a `.jsonl` file (the visit
-   file) holds the zone, the instance, the zone you came from and each frame's time.
+   only while the game is in front, on the monitor it is on (or the one `monitor` in `config.json` picks); towns
+   and hideouts are not filmed. Next to it a `.jsonl` file (the visit file) holds the zone, the instance, the zone
+   you came from and each frame's time.
    Lossless because ordinary video compression wipes out much of the thin blue map outline. That costs disk
    space while the zone is played (roughly 5 MB per frame at 1440p, so 10 minutes are about 6 GB).
 3. **Analysis** (`analyzer.py`): when you end the video, the finished video is analyzed in the background,
@@ -110,7 +139,8 @@ The log is written to `logs/capture.log` (5 MB, the last 5 kept). The status lin
      `data/zones.json`, the gate of the zone you came from, and gates learned while you play (see below).
      A label counts once it has been read at the same spot several times. Text that stays at one spot on the
      screen while you walk, in the quest tracker for example, gets left out. 
-4. **Saving** (`library.py`): the run is saved, sorted into a layout (`layouts.py`), and the video is deleted.
+4. **Saving** (`library.py`): the run is saved, sorted into a layout (`layouts.py`), and the video is deleted (or moved to
+   `<video_dir>/kept/` with `analysis.keep_videos`).
    A video whose analysis fails, or of which less than half the frames in its visit file can be read (a
    crash while filming), is moved to `<video_dir>/failed/` so it isn't retried on every start.
 
@@ -122,9 +152,16 @@ from is read at the entrance (so you really walked through it, not a waypoint or
 as each other's gate in `learned_exits.json`, and their gate labels are read from then on. Points of interest
 (bosses, quest spots) of unknown zones are not recognised until they are added to `data/zones.json`.
 
+`python -m poe2layout zones` lists what to add: zones that have runs or learned gates but no entry in
+`data/zones.json` (with the zone code and act from a saved run, where there is one), and learned gates of zones it
+already has. It writes them to `zones_suggestions.json` in the data folder, to copy into `data/zones.json` by hand.
+
 ## Output
 
 Runs saved so far are shared in [poe2-layout-runs](https://github.com/Alzucard/poe2-layout-runs) (MIT-0).
+
+Everything the program writes goes into `userdata/` in the project folder (or `data_dir`); only `config.json`
+stays at the top. What an older version left in the project folder is moved there at the next start.
 
 ```
 runs/<Zone>/<instance id>/        e.g. runs/Clearfell/G1_2_1628456714
@@ -137,7 +174,8 @@ runs/<Zone>/<instance id>/        e.g. runs/Clearfell/G1_2_1628456714
     path_floor2.png  each with its own route and labels picture
     labels_floor2.png
     floors.png       ... and all floors stacked, the first at the bottom
-runs/<Zone>/layouts.json   instance id -> layout letter, orientation, mirrored
+runs/<Zone>/layouts.json   instance id -> layout letter, orientation, mirrored (and manual)
+trash/<Zone>/              runs deleted in the run browser (in data_dir, next to runs/)
 ```
 
 A run of Clearfell, as saved:
@@ -157,11 +195,14 @@ to is kept only in `layouts.json`, because layouts can merge when a later run sh
 "G1_3_1608916677": {"layout": "A", "orientation": "flip_h", "mirrored": true}
 ```
 
+`"manual": true` marks a run you merged or split in the run browser.
+
 `meta.json` (`"version": 2`):
 
 | Key | Meaning |
 |-----|---------|
 | `zone`, `instance`, `zone_code`, `seed` | which zone and instance |
+| `analyzer` | the program version that made the run, so runs of an older analysis can be found and redone (missing in runs saved before 1.2.0) |
 | `came_from` | the zone you were in before |
 | `scale`, `frames` | map pixels per screen pixel, frames placed on the map |
 | `screen` | `[width, height]` of the filmed screen; runs of different sizes are never grouped together (missing in runs saved before it was recorded: compared with all) |
@@ -173,6 +214,17 @@ to is kept only in `layouts.json`, because layouts can merge when a later run sh
 | `other_floors` | floors 2, 3, ...: `map` (file name), `frames`, `labels`, `path`, `path_t` in pixels of that floor's map |
 
 Coordinates are pixels of `map.png`.
+
+### Coverage
+
+`run.bat coverage` (or the **Coverage** button of the `gui` window) lists per act how many runs and layouts each
+zone has. It only reads the runs, so it works while a capture runs. Without Tcl/Tk it prints the same table in the
+console. Zones without runs say "needs runs"; towns are left out, and zones with runs that aren't in
+`data/zones.json` are listed under "Other".
+
+"Next run new layout" is the share of runs whose layout was seen only once (the Good-Turing estimate): with 10
+runs in 6 layouts, 4 of them seen once, the next run is a new layout with a chance of about 40%. Near 0% the zone
+probably has all its layouts. With fewer than 3 runs sorted into layouts it says "too few runs to tell".
 
 ### Zones with several floors
 
@@ -238,13 +290,13 @@ With `training_frames.enabled`, the analysis keeps a raw frame of the zone video
 .venv\Scripts\python -m ruff check .
 ```
 
-The code is the `poe2layout` package (`python -m poe2layout [capture|analyze]`); the tests in `tests/` use
-synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. They run in up to 8
-processes at once (pytest-xdist; more don't make it faster, as the stitching tests compete for memory then);
+The code is the `poe2layout` package (`python -m poe2layout [capture|analyze|zones|coverage|browse]`); the tests in
+`tests/` use synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. They run in up
+to 8 processes at once (pytest-xdist; more don't make it faster, as the stitching tests compete for memory then);
 `-n 0` runs them one after another, which is quicker for a single test file. GitHub Actions runs
 the tests and ruff on every push to `main` and `dev` and on every pull request (`.github/workflows/tests.yml`),
 and Dependabot opens a pull request to `dev` once a month when the pinned packages or actions have new versions.
-How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
+How to contribute: [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ### Releases
 

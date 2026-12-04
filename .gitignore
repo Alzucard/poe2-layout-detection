@@ -7,13 +7,22 @@ __pycache__/
 
 # your own settings and everything the program writes (see config.example.json)
 config.json
+userdata/
+# what versions before userdata/ wrote into the project folder (moved into userdata/ at the next start)
+config.json.old
 learned_exits.json
+zones_suggestions.json
 runs/
 logs/
 dataset/
 videos/
 captures/
+trash/
 
 # IDE files (Visual Studio keeps its settings in .vs/, its own environment in env/)
 .vs/
 env/
+
+# Claude Code's notes and settings for this project
+CLAUDE.local.md
+.claude/

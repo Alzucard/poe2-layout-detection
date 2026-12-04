@@ -27,7 +27,7 @@ from .labels import LABEL_EXCLUDE, LABEL_ROWS, LabelReader, came_through_gate, t
 from .library import RunLibrary
 from .logs import get_logger
 from .ocr import WinOcr
-from .outline import DEFAULT_MAP_AREA, MapArea, as_map_area, outline_mask
+from .outline import DEFAULT_MAP_AREA, MapArea, VideoColorCast, as_map_area, outline_mask
 from .stitcher import Stitcher
 from .threads import StatefulThread
 from .winapi import lower_thread_priority
@@ -88,7 +88,9 @@ def read_visit_file(path: Path) -> VisitRecord:
 
 def frames_with_outlines(cap: cv2.VideoCapture, area: MapArea):
     """Yields (frame, outline_mask) for every frame of the video, in order. The outlines are computed a few frames
-    ahead on worker threads, because OpenCV runs outline_mask on one core and releases the GIL."""
+    ahead on worker threads, because OpenCV runs outline_mask on one core and releases the GIL. A colour cast (a
+    blue-light filter) is estimated over the whole video so far, not per frame (see VideoColorCast)."""
+    cast = VideoColorCast()
     with ThreadPoolExecutor(OUTLINE_THREADS, initializer=lower_thread_priority) as pool:
         ahead = deque()
         more = True
@@ -96,7 +98,7 @@ def frames_with_outlines(cap: cv2.VideoCapture, area: MapArea):
             while more and len(ahead) <= OUTLINE_THREADS:
                 more, frame = cap.read()             # the first read that fails ends the video
                 if more:
-                    ahead.append((frame, pool.submit(outline_mask, frame, area)))
+                    ahead.append((frame, pool.submit(outline_mask, frame, area, cast.gains(frame))))
             if not ahead:
                 return
             frame, outline = ahead.popleft()
@@ -113,6 +115,27 @@ def leftover_videos(folder: Path) -> list[Path]:
         else:
             visit_file.unlink(missing_ok=True)
     return out
+
+
+def move_visit(video: Path, target: Path) -> bool:
+    """Move a video and its visit file into the folder target. False (and a warning) when that fails; then the files
+    that already moved are moved back, so the two stay together."""
+    moved = []
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        for f in (video, video.with_suffix(".jsonl")):
+            if f.exists():
+                shutil.move(str(f), str(target / f.name))
+                moved.append(f)
+        return True
+    except OSError as e:
+        log.warning("could not move %s to %s (%s)", video.name, target, e)
+        for f in moved:
+            try:
+                shutil.move(str(target / f.name), str(f))
+            except OSError as e2:
+                log.warning("could not move %s back from %s (%s)", f.name, target, e2)
+        return False
 
 
 @dataclass
@@ -193,15 +216,9 @@ class Analyzer(StatefulThread):
     def _set_aside(self, video: Path) -> None:
         """Move a video whose analysis failed, along with its visit file, to failed/ so we don't retry it on every
         start."""
-        target = self.cfg.failed_video_dir
-        try:
-            target.mkdir(parents=True, exist_ok=True)
-            for f in (video, video.with_suffix(".jsonl")):
-                if f.exists():
-                    shutil.move(str(f), str(target / f.name))
-            log.warning("%s moved to %s - move it back to the video folder to try again", video.name, target)
-        except OSError as e:
-            log.warning("could not move %s to %s (%s)", video.name, target, e)
+        if move_visit(video, self.cfg.failed_video_dir):
+            log.warning("%s moved to %s - move it back to the video folder to try again", video.name,
+                        self.cfg.failed_video_dir)
 
     # ---- one video
     def analyze(self, video: Path) -> None:
@@ -244,6 +261,13 @@ class Analyzer(StatefulThread):
             # this was a resumed instance) isn't lost. A map that was made on its own never replaces the parked one.
             if not alone and (resumed or frames > 0):
                 self._park(run)
+        if frames > 0 and self.cfg.analysis.keep_videos:
+            if move_visit(video, self.cfg.kept_video_dir):
+                log.info("%s kept in %s (analysis.keep_videos)", video.name, self.cfg.kept_video_dir)
+            else:
+                log.warning("%s stays in the video folder (analysis.keep_videos) - it is analyzed again at the next "
+                            "start", video.name)
+            return
         video.unlink(missing_ok=True)
         visit_file.unlink(missing_ok=True)
 

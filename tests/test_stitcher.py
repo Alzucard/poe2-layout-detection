@@ -1,7 +1,8 @@
+import cv2
 import numpy as np
 import pytest
 
-from conftest import frame_at, make_world
+from conftest import FRAME_H, FRAME_W, frame_at, make_world
 from poe2layout.outline import PANEL_EDGE, outline_mask
 from poe2layout.render import MAX_MISSING
 from poe2layout.stitcher import MERGE_EVERY, MapPiece, StepResult, Stitcher
@@ -249,3 +250,37 @@ def test_floor_is_kept_when_its_biggest_piece_has_too_few_frames():
     s.pieces = [piece(60, 3000, 0), piece(40, 3000, 1), piece(25, 6000, 1)]
     floors = s.floors(min_frames=30)
     assert [(p.floor, p.frames) for p in floors] == [(1, 40), (0, 60)]
+
+
+@pytest.mark.parametrize("w, h", [(1280, 720), (2560, 1080), (2400, 1500)])
+def test_tracks_at_other_screen_sizes(w, h):
+    # Other screen heights (map and lines scaled with the height) and other aspect ratios (21:9, 16:10). The
+    # stitcher's thresholds are in px, measured at 1440p.
+    s, k = Stitcher(canvas_size=3072), h / 1080
+    world = make_world(seed=6, w=w + 800, h=h + 500, strokes=round(500 * (w + 800) * (h + 500) / 12e6))
+    step = (round(STEP[0] * k), round(STEP[1] * k))
+    results = [s.add(np.ascontiguousarray(world[200 + step[1] * i:200 + step[1] * i + h,
+                                                 200 + step[0] * i:200 + step[0] * i + w])) for i in range(12)]
+    assert results == [StepResult.STARTED] + [StepResult.TRACKED] * 11
+    assert np.allclose(np.diff(np.array(s.path), axis=0), np.array(step) * s.scale, atol=1.0)
+
+
+def zoomed_view(world, x, y, zoom):
+    """The frame at (x, y) with the Tab map drawn at another zoom, around the screen centre."""
+    w, h = round(FRAME_W / zoom), round(FRAME_H / zoom)
+    cx, cy = x + FRAME_W // 2, y + FRAME_H // 2
+    crop = world[cy - h // 2:cy - h // 2 + h, cx - w // 2:cx - w // 2 + w]
+    return cv2.resize(crop, (FRAME_W, FRAME_H), interpolation=cv2.INTER_AREA if zoom < 1 else cv2.INTER_LINEAR)
+
+
+@pytest.mark.parametrize("zoom", [0.9, 1.1])
+def test_zoom_change_is_not_glued_onto_the_map(world, zoom):
+    # Changing the Tab map zoom during a visit: the new frames don't fit the map, so after LOST_FOR_GOOD frames they
+    # go into a piece of their own. It must not merge back at the wrong scale. (Known: only the bigger piece is
+    # saved, so the map quietly lacks the rest of the visit.)
+    s = Stitcher()
+    pan(s, world, 20)
+    later = [s.add(zoomed_view(world, 500 + STEP[0] * i, 400 + STEP[1] * i, zoom)) for i in range(20, 40)]
+    assert StepResult.NEW_PIECE in later
+    s.finalize()
+    assert len(s.pieces) == 1 and s.frames + s.pieces[0].frames == 40 - later.count(StepResult.LOST)

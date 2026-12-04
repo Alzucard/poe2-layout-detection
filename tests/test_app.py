@@ -178,6 +178,56 @@ def test_game_check_says_why_not(monkeypatch):
     assert not check.game_in_front() and check.reason == "game not in front"
 
 
+def test_game_check_follows_the_game_to_its_monitor(monkeypatch, caplog):
+    import poe2layout.winapi as winapi
+    caplog.set_level("INFO", logger="poe2.winapi")
+    game = [(1920, 0, 4480, 1440)]                    # e.g. a 1440p monitor at 150% next to a 1080p one at 100%
+    monkeypatch.setattr(winapi, "window_monitor_rect", lambda hwnd: game[0])
+    check = GameWindowCheck(monitor=(0, 0, 1920, 1080), follow=True)
+    monkeypatch.setattr(check, "_is_game", lambda hwnd: True)
+    assert check.game_in_front() and check.monitor == (1920, 0, 4480, 1440)
+    game[0] = None                                    # can't tell where the game is: don't film
+    assert not check.game_in_front() and check.reason == "game on another monitor"
+    game[0] = (0, 0, 1920, 1080)
+    assert check.game_in_front() and check.monitor == (0, 0, 1920, 1080)
+    assert caplog.text.count("filming that one") == 2 and "cannot tell which monitor" in caplog.text
+
+
+def test_chosen_monitor_does_not_follow_the_game(monkeypatch, caplog):
+    import poe2layout.winapi as winapi
+    monkeypatch.setattr(winapi, "window_monitor_rect", lambda hwnd: (1920, 0, 4480, 1440))
+    check = GameWindowCheck(monitor=(0, 0, 1920, 1080))
+    monkeypatch.setattr(check, "_is_game", lambda hwnd: True)
+    assert not check.game_in_front() and check.reason == "game on another monitor"
+    assert check.monitor == (0, 0, 1920, 1080) and "to 0 to film the game's monitor" in caplog.text
+
+
+@pytest.mark.parametrize("awareness, warned", [(2, False), (1, True), (0, True), (None, False)])
+def test_dpi_awareness_that_is_not_per_monitor_is_a_warning(monkeypatch, caplog, awareness, warned):
+    import poe2layout.winapi as winapi
+    monkeypatch.setattr(winapi.ctypes, "WinDLL", lambda name: type("Shcore", (), {
+        "SetProcessDpiAwareness": staticmethod(lambda value: 0x80070005)})())      # E_ACCESSDENIED: already set
+    monkeypatch.setattr(winapi, "dpi_awareness", lambda: awareness)
+    winapi.set_dpi_aware()
+    assert ("real pixels" in caplog.text) == warned
+
+
+def test_dpi_awareness_of_this_process():
+    import poe2layout.winapi as winapi
+    assert winapi.dpi_awareness() in (0, 1, 2)
+
+
+def test_grabber_films_where_it_is_aimed():
+    from poe2layout.capture import Grabber
+    g = Grabber(0)                                    # the game's monitor: the main one until aimed
+    try:
+        assert g.monitor == g._sct.monitors[1]
+        g.aim((0, 0, 40, 30))
+        assert mss_rect(g.monitor) == (0, 0, 40, 30) and g.grab().shape == (30, 40, 3)
+    finally:
+        g.close()
+
+
 def test_hotkeys_start_and_stop():
     """The quit and record hotkeys are registered at the same time, each in its own thread."""
     keys = [Hotkey("ctrl+alt+shift+f24", "quit"), Hotkey("ctrl+alt+shift+f23", "record")]
@@ -281,13 +331,13 @@ def test_second_ctrl_c_stops_the_analysis():
 def test_ctrl_c_while_starting_exits_quietly(monkeypatch, tmp_path):
     import poe2layout.app as app
     from poe2layout.config import config_from_dict
-    cfg, _ = config_from_dict({"data_dir": str(tmp_path)})
+    cfg, _ = config_from_dict({"data_dir": str(tmp_path), "overlay": {"enabled": False}})
     monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
     monkeypatch.setattr(app, "setup_logging", lambda *a: None)          # leave the test run's logging alone
     monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
     monkeypatch.setattr(app, "set_dpi_aware", lambda: None)
 
-    def interrupted(cfg, window=None):
+    def interrupted(cfg, window=None, overlay=None):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(app, "capture", interrupted)
@@ -417,13 +467,17 @@ def test_closing_the_window_stops_the_analysis():
 
 @pytest.fixture
 def run_main(monkeypatch, tmp_path):
-    """run_main(command, gui_on) -> what main() did, in order (the capture and the window are faked)."""
+    """run_main(command, gui_on, overlay_on) -> what main() did, in order (the capture, the window and the icon are
+    faked)."""
     import poe2layout.app as app
     import poe2layout.gui as gui
+    import poe2layout.overlay as overlay
     from poe2layout.config import config_from_dict
     events = []
 
     class OpenWindow:
+        root = None
+
         def close(self):
             events.append("closed")
 
@@ -432,12 +486,15 @@ def run_main(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
     monkeypatch.setattr(app, "set_dpi_aware", lambda: events.append("dpi"))
     monkeypatch.setattr(gui, "open_window", lambda c: events.append("opened") or window)
-    monkeypatch.setattr(app, "capture", lambda c, w: events.append(
-        "capture with the window" if w is window else "capture without a window"))
+    monkeypatch.setattr(overlay, "Overlay", lambda c, root: events.append("icon") or "icon")
+    monkeypatch.setattr(app, "capture", lambda c, w, o: events.append(
+        ("capture with the window" if w is window else "capture without a window")
+        + (" and the icon" if o == "icon" else "")))
     monkeypatch.setattr(app, "analyze_leftovers", lambda c: events.append("analyze"))
+    monkeypatch.setattr(gui, "open_coverage", lambda runs_dir: events.append(f"coverage of {runs_dir.name}"))
 
-    def run(command="capture", gui_on=True):
-        cfg, _ = config_from_dict({"data_dir": str(tmp_path), "gui": gui_on})
+    def run(command="capture", gui_on=True, overlay_on=False):
+        cfg, _ = config_from_dict({"data_dir": str(tmp_path), "gui": gui_on, "overlay": {"enabled": overlay_on}})
         monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
         assert app.main(command) == 0
         return events
@@ -449,14 +506,41 @@ def run_main(monkeypatch, tmp_path):
     ("capture", True, ["dpi", "opened", "capture with the window", "closed"]),   # dpi first, so the window is sharp
     ("capture", False, ["dpi", "capture without a window"]),
     ("analyze", True, ["analyze"]),
+    ("coverage", True, ["dpi", "coverage of runs"]),           # no capture, and no window of `gui`
 ])
 def test_window_is_open_during_the_capture_when_gui_is_on(run_main, command, gui_on, expected):
     assert run_main(command, gui_on) == expected
 
 
+@pytest.mark.parametrize("tcl", ["missing", "broken"])
+def test_without_tcl_tk_the_coverage_is_printed(run_main, monkeypatch, capsys, tcl):
+    import tkinter
+
+    import poe2layout.gui as gui
+
+    def broken(runs_dir):
+        raise tkinter.TclError("Can't find a usable init.tcl")
+
+    if tcl == "missing":
+        monkeypatch.setitem(sys.modules, "tkinter", None)                 # import tkinter fails
+    else:
+        monkeypatch.setattr(gui, "open_coverage", broken)
+    assert "coverage of runs" not in run_main("coverage")
+    out = capsys.readouterr().out
+    assert "Act1\n  The Riverbank" in out and "needs runs" in out and out.rstrip().endswith("too few to tell.")
+
+
 def test_without_tkinter_the_capture_runs_without_the_window(run_main, monkeypatch):
     monkeypatch.setitem(sys.modules, "tkinter", None)                     # import tkinter fails
-    assert run_main() == ["dpi", "capture without a window"]
+    assert run_main(overlay_on=True) == ["dpi", "capture without a window"]
+
+
+@pytest.mark.parametrize("gui_on, expected", [
+    (True, ["dpi", "opened", "icon", "capture with the window and the icon", "closed"]),
+    (False, ["dpi", "icon", "capture without a window and the icon"]),
+])
+def test_the_recording_icon_shows_with_and_without_the_window(run_main, gui_on, expected):
+    assert run_main(gui_on=gui_on, overlay_on=True) == expected
 
 
 def test_with_a_broken_tcl_the_capture_runs_without_the_window(run_main, monkeypatch):
@@ -469,6 +553,18 @@ def test_with_a_broken_tcl_the_capture_runs_without_the_window(run_main, monkeyp
 
     monkeypatch.setattr(gui, "open_window", broken)
     assert run_main() == ["dpi", "capture without a window"]
+
+
+def test_with_a_broken_tcl_the_capture_runs_without_the_icon(run_main, monkeypatch):
+    import tkinter
+
+    import poe2layout.overlay as overlay
+
+    def broken(cfg, root):
+        raise tkinter.TclError("Can't find a usable init.tcl")
+
+    monkeypatch.setattr(overlay, "Overlay", broken)
+    assert run_main(gui_on=False, overlay_on=True) == ["dpi", "capture without a window"]
 
 
 def test_capture_starts_every_part_and_stops_them(idle_capture, monkeypatch, tmp_path):
@@ -531,6 +627,28 @@ def test_status_line_changes_show_right_away_and_counters_every_5_s(idle_capture
                                "Grelwood: filming | 5 frames, 0.0 GB | analysis idle"]
 
 
+def test_capture_shows_the_recorder_state_on_the_icon_and_closes_it_when_stopping(idle_capture, monkeypatch,
+                                                                                   tmp_path):
+    class Recorder(Idle):
+        def get_state(self):
+            return {"filming": True}
+
+    class Icon:
+        shown, closed_before_finishing = [], None
+
+        def show(self, state):
+            self.shown.append(state)
+
+        def close(self):
+            self.closed_before_finishing = not window.finished
+
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", Recorder)
+    window, icon = FakeWindow(), Icon()
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window, icon)
+    assert icon.shown == [{"filming": True}]
+    assert icon.closed_before_finishing          # nothing is filmed while the last videos are analyzed
+
+
 def test_ctrl_c_in_the_capture_still_analyzes_the_current_zone(idle_capture, monkeypatch, tmp_path):
     finished = []
 
@@ -578,12 +696,12 @@ def quiet_main(monkeypatch, tmp_path):
     """app with main()'s logging setup, single-instance lock and DPI call faked, and a valid config."""
     import poe2layout.app as app
     from poe2layout.config import config_from_dict
-    cfg, _ = config_from_dict({"data_dir": str(tmp_path)})
+    cfg, _ = config_from_dict({"data_dir": str(tmp_path), "overlay": {"enabled": False}})
     monkeypatch.setattr(app, "load_config", lambda: (cfg, []))
     monkeypatch.setattr(app, "setup_logging", lambda *a: None)
     monkeypatch.setattr(app, "SingleInstance", lambda: __import__("contextlib").nullcontext())
     monkeypatch.setattr(app, "set_dpi_aware", lambda: None)
-    monkeypatch.setattr(app, "capture", lambda cfg, window=None: None)
+    monkeypatch.setattr(app, "capture", lambda cfg, window=None, overlay=None: None)
     return app, cfg
 
 
@@ -610,6 +728,20 @@ def test_second_copy_exits_with_1(quiet_main, monkeypatch):
     assert app.main() == 1
 
 
+def test_zones_command_writes_suggestions_next_to_a_capture(quiet_main, monkeypatch, tmp_path):
+    from poe2layout.files import read_json
+    app, _ = quiet_main
+
+    def taken():
+        raise AssertionError("the zones command must not need the single-instance lock")
+
+    monkeypatch.setattr(app, "SingleInstance", taken)
+    (tmp_path / "learned_exits.json").write_text('{"no such zone": ["Clearfell"]}', encoding="utf-8")
+    assert app.main("zones") == 0
+    assert read_json(tmp_path / "zones_suggestions.json")["new_zones"] == \
+        [{"name": "No Such Zone", "id": None, "act": None, "connections": ["Clearfell"]}]
+
+
 def test_config_problems_are_logged(quiet_main, monkeypatch, caplog):
     app, cfg = quiet_main
     monkeypatch.setattr(app, "load_config", lambda: (cfg, ["unknown setting 'bogus' in config.json - ignored"]))
@@ -618,10 +750,32 @@ def test_config_problems_are_logged(quiet_main, monkeypatch, caplog):
     assert "unknown setting 'bogus' in config.json - ignored" in caplog.messages
 
 
+def test_coverage_command_prints_config_problems(quiet_main, monkeypatch, capsys):
+    # it returns before the log is set up, so what load_config moved or updated is printed instead
+    app, cfg = quiet_main
+    monkeypatch.setattr(app, "load_config", lambda: (cfg, ["moved runs from the project folder into userdata/"]))
+    monkeypatch.setattr(app, "show_coverage", lambda cfg: None)
+    assert app.main("coverage") == 0
+    assert "moved runs from the project folder into userdata/" in capsys.readouterr().out
+
+
+def test_files_that_cant_be_moved_into_userdata_stop_the_start(quiet_main, monkeypatch, capsys):
+    from poe2layout.config import MoveError
+    app, _ = quiet_main
+
+    def in_use():
+        raise MoveError("couldn't move runs (in use) from the project folder into userdata/")
+
+    monkeypatch.setattr(app, "load_config", in_use)
+    monkeypatch.setattr(app, "capture", lambda *a: (_ for _ in ()).throw(AssertionError("started")))
+    assert app.main() == 1
+    assert "couldn't move runs (in use)" in capsys.readouterr().out
+
+
 def test_capture_crash_is_logged_and_raised(quiet_main, monkeypatch, caplog):
     app, _ = quiet_main
 
-    def crash(cfg, window=None):
+    def crash(cfg, window=None, overlay=None):
         raise RuntimeError("recorder exploded")
 
     monkeypatch.setattr(app, "capture", crash)

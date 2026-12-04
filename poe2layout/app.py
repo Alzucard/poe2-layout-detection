@@ -7,16 +7,19 @@ from typing import TYPE_CHECKING
 
 from . import __version__
 from .analyzer import Analyzer
-from .config import Config, ConfigError, load_config
+from .config import ZONES_PATH, Config, ConfigError, MoveError, load_config
+from .coverage import as_text, coverage
 from .detector import Detector
+from .files import write_json_atomic
 from .hotkey import Hotkey
 from .logs import get_logger, setup_logging, status_logger
 from .recorder import ZoneRecorder
 from .winapi import AlreadyRunning, SingleInstance, set_dpi_aware
-from .zones import ZoneData
+from .zones import ZoneData, suggested_additions
 
 if TYPE_CHECKING:
     from .gui import Window
+    from .overlay import Overlay
 
 log = get_logger("app")
 STATUS_EVERY = 5.0         # seconds between status lines while only the counters change
@@ -58,9 +61,10 @@ def was_pressed(key: Hotkey | None) -> bool:
     return True
 
 
-def capture(cfg: Config, window: Window | None = None) -> None:
+def capture(cfg: Config, window: Window | None = None, overlay: Overlay | None = None) -> None:
     """Film zone visits until Ctrl+C or the quit hotkey. The videos still waiting get analyzed before we exit.
-    The window's buttons (when `gui` is on) press the same hotkeys. Call set_dpi_aware() first."""
+    The window's buttons (when `gui` is on) press the same hotkeys, and the overlay shows the recording icon (it's
+    closed when we stop filming). Call set_dpi_aware() first."""
     zones = ZoneData(learned_path=cfg.learned_exits_path)
     detector = Detector(cfg)
     analyzer = Analyzer(cfg, zones)
@@ -90,6 +94,8 @@ def capture(cfg: Config, window: Window | None = None) -> None:
         if was_pressed(pause):
             recorder.toggle_pause()
         rs = recorder.get_state()
+        if overlay:
+            overlay.show(rs)
         line, events = status_line(ds, rs, analyzer.get_state()), status_events(ds, rs)
         now = time.time()
         if line != last_line and (events != last_events or now - last_t >= STATUS_EVERY):
@@ -108,6 +114,8 @@ def capture(cfg: Config, window: Window | None = None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if overlay:
+            overlay.close()
         if window:
             window.finishing()
         detector.stop()
@@ -163,6 +171,15 @@ def analyze_leftovers(cfg: Config) -> None:
     finish_analysis(analyzer)
 
 
+def suggest_zones(cfg: Config) -> None:
+    """Write what data/zones.json lacks, from your runs and learned gates, to zones_suggestions.json."""
+    found = suggested_additions(ZONES_PATH, cfg.learned_exits_path, cfg.runs_root)
+    path = cfg.data_root / "zones_suggestions.json"
+    write_json_atomic(path, found)
+    log.info("%d zones and %d zones' gates missing from %s - written to %s", len(found["new_zones"]),
+             len(found["new_connections"]), ZONES_PATH, path)
+
+
 def open_gui(cfg: Config) -> Window | None:
     """The window of `gui`, or None when this Python can't show one (the capture runs without it then)."""
     try:
@@ -178,16 +195,57 @@ def open_gui(cfg: Config) -> Window | None:
         return None
 
 
+def show_coverage(cfg: Config) -> None:
+    """The coverage window, or the same table in the console when this Python can't show one."""
+    try:
+        import tkinter
+    except ImportError:
+        print(as_text(coverage(cfg.runs_root)))
+        return
+    from .gui import open_coverage
+    set_dpi_aware()
+    try:
+        open_coverage(cfg.runs_root)
+    except tkinter.TclError:
+        print(as_text(coverage(cfg.runs_root)))
+
+
+def open_overlay(cfg: Config, window: Window | None) -> Overlay | None:
+    """The recording icon of `overlay`, or None when it can't be shown (the capture runs without it then)."""
+    try:
+        import tkinter
+    except ImportError:
+        log.warning("no recording icon: this Python has no tkinter - it comes with the Python installer's Tcl/Tk")
+        return None
+    from .overlay import Overlay
+    try:
+        return Overlay(cfg, window.root if window else None)
+    except (tkinter.TclError, OSError) as e:
+        log.warning("no recording icon: %s", e)
+        return None
+
+
 def main(command: str = "capture") -> int:
     try:
         cfg, problems = load_config()
     except ConfigError as e:
         print(f"config.json: {e}")
         return 2
+    except MoveError as e:
+        print(e)
+        return 1
+    if command == "coverage":                    # only reads the runs, so it may run beside a capture
+        for problem in problems:                 # no log file for this one
+            print(problem)
+        show_coverage(cfg)
+        return 0
     setup_logging(cfg.log_level, cfg.logs_dir)
     log.info("poe2layout %s", __version__)
     for problem in problems:
         log.warning(problem)
+    if command == "zones":                   # only reads the runs, so it may run next to a capture
+        suggest_zones(cfg)
+        return 0
     window = None
     try:
         with SingleInstance():
@@ -197,7 +255,8 @@ def main(command: str = "capture") -> int:
                 set_dpi_aware()                      # before the window, so it's sharp on scaled displays too
                 if cfg.gui:
                     window = open_gui(cfg)
-                capture(cfg, window)
+                overlay = open_overlay(cfg, window) if cfg.overlay.enabled else None
+                capture(cfg, window, overlay)
     except AlreadyRunning as e:
         log.error("not started: %s", e)
         return 1
