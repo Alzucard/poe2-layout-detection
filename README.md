@@ -34,8 +34,10 @@ of the blue map outline. A line in the console shows the zone, how much has been
 analysis is.
 
 Nothing is filmed until you press **ctrl+alt+r** (`hotkeys.record`), and pressing it again ends the recording
-and hands the video to the analysis. While it's on, each new zone still gets its own video. To film every zone
-you enter automatically instead, set `"recorder": {"manual": false}`.
+and hands the video to the analysis. One recording films one zone instance: when you go into another zone, its
+video waits (like a town trip) and goes on if you come back, and that zone isn't filmed. To film it, press
+ctrl+alt+r twice there: the first ends the recording, the second starts a new one. To film every zone you enter
+automatically instead, set `"recorder": {"manual": false}`.
 
 **ctrl+alt+p** (`hotkeys.pause`) pauses filming without ending the video, and pressing it again goes on with the
 same video. The analysis treats the pause like a town trip and finds your position again afterwards.

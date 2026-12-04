@@ -518,16 +518,42 @@ def test_manual_recording_films_only_between_start_and_stop(manual):
     assert r.video.visit == A
     assert came_from(r.video) == "Clearfell Encampment"          # started mid-zone, but it still knows the entrance
     film(r)
-    r.set_zone(*A2)
-    r._follow()
-    assert len(done) == 1 and r.video.visit == A2               # while it's on, a new zone still gets its own video
-    film(r)
     r.set_recording(False)
     r._follow()
-    assert r.video is None and len(done) == 2                    # stopping hands the video to the analysis
-    r.set_zone(*A)
+    assert r.video is None and len(done) == 1                    # stopping hands the video to the analysis
+    r.set_zone(*A2)
     r._follow()
     assert r.video is None                                       # and it stays off in the next zone
+
+
+def test_manual_recording_does_not_follow_zone_changes(manual):
+    """While recording, another zone is not filmed and nothing goes to the analysis until you stop the recording."""
+    r, done = manual
+    r.set_zone(*TOWN)
+    r._follow()
+    r.set_zone(*A)
+    r.set_recording(True)
+    r._follow()
+    first = r.video
+    film(r)
+    r.set_zone(*TOWN)
+    r._follow()
+    r.set_zone(*A2)                                              # another instance: a zone of its own
+    r._follow()
+    assert r.video is first and done == []                       # waits, like a town trip
+    assert r.get_state()["status"] == "recording"
+    r.set_zone(*A)                                               # back in the recorded instance
+    r._follow()
+    assert r.video is first and done == []
+    assert json.loads(first.visit_file.read_text(encoding="utf-8").splitlines()[-1]) == {"gap": True}
+    r.set_zone(*A2)
+    r._follow()
+    r.set_recording(False)
+    r._follow()
+    assert r.video is None and done == [first.path]              # only stopping starts the analysis
+    r.set_recording(True)
+    r._follow()
+    assert r.video.visit == A2 and came_from(r.video) == "Clearfell"   # a new recording films where you are now
 
 
 def test_pause_keeps_the_video_and_starting_a_recording_ends_it(manual):
@@ -583,6 +609,9 @@ def test_manual_recording_loop_says_how_to_start(manual, monkeypatch):
         wait_for(r, result="press ctrl+alt+r to film", filming=False)
         r.set_recording(True)
         wait_for(r, result="filming", filming=True)
+        r.set_zone(*A2)
+        wait_for(r, result="recording Clearfell - press ctrl+alt+r to end it", filming=False)
+        assert done == []
         r.set_recording(False)
         wait_for(r, result="press ctrl+alt+r to film", filming=False)
         assert len(done) == 1

@@ -6,6 +6,9 @@ next release (see "Releases" in the README).
 
 ## Unreleased
 
+- With `recorder.manual` on, the analysis only starts when you stop the recording. Going into another zone no
+  longer ends the video and starts a new one: the video waits as on a town trip, and the status line says to
+  press the record hotkey to end it.
 - `run.bat coverage` and the **Coverage** button of the `gui` window show per act how many runs and layouts each
   zone has, which zones have no runs yet, and the chance that the next run of a zone shows a new layout.
 - A `config.json` of an older version gets updated at the start: the settings it lacks are added from

@@ -10,7 +10,8 @@ you're back in the same instance it carries on with the same video and writes a 
 find the position again.
 
 With recorder.manual on, nothing is filmed until you press the record hotkey, and pressing it again finishes the
-video. While it's on, everything above works the same (a new zone still gets its own video).
+video. While it's on, another zone doesn't finish the video: it waits like on a town trip, and that zone isn't
+filmed. Only stopping the recording hands it to the analysis.
 
 The pause hotkey stops filming without finishing the video, and pressing it again carries on with the same video
 (with a "gap" line, like a town trip). Starting a recording ends a pause.
@@ -184,6 +185,8 @@ class ZoneRecorder(StatefulThread):
                 log.info("back in the same instance of %r - continuing its video", zone)
                 self.video.gap()
                 self._paused_since = None              # an alt-tab before the trip falls into this gap
+            elif self.cfg.recorder.manual:
+                log.info("left %r for %r - its video waits until you stop the recording", self.video.visit[0], zone)
             else:
                 self._finish()
         if self._visit == self._broken_visit != visit:
@@ -192,9 +195,9 @@ class ZoneRecorder(StatefulThread):
         if zone:
             if is_town(zone, instance):
                 log.info("%r is a town/hideout - not filmed", zone)
-            elif self.video is None:
+            elif self.video is None or self.video.visit != visit:
                 self._came_from = self._last_zone      # its gate label marks the entrance
-                if self._on:
+                if self._on and self.video is None:
                     self._start()
             self._last_zone = zone
 
@@ -257,8 +260,15 @@ class ZoneRecorder(StatefulThread):
                 elif self._visit == self._broken_visit:
                     self._publish(filming=False, result="video cannot be written")
                 elif self.video is None or self.video.visit != self._visit:
-                    # no zone, a town, or the character select (a paused video waits for you to come back)
-                    self._publish(filming=False, result="town" if is_town(*self._visit) else "no zone")
+                    # no zone, a town, the character select or (manual) another zone; a paused video waits for you
+                    # to come back
+                    if is_town(*self._visit):
+                        result = "town"
+                    elif self._visit[0] and self.video is not None:
+                        result = f"recording {self.video.visit[0]} - press {self.cfg.hotkeys.record} to end it"
+                    else:
+                        result = "no zone"
+                    self._publish(filming=False, result=result)
                 elif self._held:
                     self._not_filming(m0, self._held_text)   # a gap when you go on, just like after an alt-tab
                 elif not self._window.game_in_front():
