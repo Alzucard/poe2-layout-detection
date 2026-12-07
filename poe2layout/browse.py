@@ -28,11 +28,20 @@ from .layouts import (
     transform_then,
 )
 from .library import LAYOUTS, layouts_lock, load_run, read_layouts
+from .tooltip import Tooltip
 
 TRASH = "trash"                        # <data_dir>/trash/<zone>/<instance id>: deleted runs, for you to empty. Not
                                        # in runs/, which gets published as it is
 PICTURES = ("labels.png", "path.png", "map.png", "floors.png")
 UNSORTED = "?"                         # the layout shown for a run that layouts.json doesn't have (yet)
+BUTTON_HELP = {
+    "merge": "Select two layouts of one zone (Ctrl+click): moves the runs of the later one into the earlier one. "
+             "You see how well they fit before anything is written.",
+    "split": "Puts the selected run into a new layout of its own. The automatic grouping leaves it there.",
+    "delete": "Moves the selected run's folder to trash/<Zone>/ in data_dir, after asking. Empty that folder "
+              "yourself.",
+    "refresh": "Reads the saved runs again, e.g. after the capture saved a new one.",
+}
 
 # ---------------------------------------------------------------- layouts.json
 
@@ -181,8 +190,9 @@ class Browser:
             "delete": ttk.Button(controls, text="Delete run", command=self.delete),
             "refresh": ttk.Button(controls, text="Refresh", command=self.refresh),
         }
-        for b in self.buttons.values():
+        for name, b in self.buttons.items():
             b.pack(side="left", padx=(0, 4))
+            Tooltip(b, BUTTON_HELP[name])
         self.status = ttk.Label(controls, text="Select two layouts of a zone to merge them, or a run.")
         self.status.pack(side="left", padx=(10, 0))
         self.refresh()

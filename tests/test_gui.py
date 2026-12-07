@@ -110,6 +110,17 @@ def test_plain_settings_lists_every_simple_value():
     assert "analysis.map_area" not in keys
 
 
+def test_every_setting_has_a_tooltip_text():
+    assert set(gui.HELP) == {key for key, _, _ in plain_settings(Config())}
+
+
+def test_settings_and_buttons_have_tooltips(open_window):
+    window = open_window()
+    widgets = [*window.widgets.values(), *window.buttons.values(), *window.browse_buttons.values(),
+               window.coverage_button, window.runs_button, window.save_button]
+    assert all(w.bind("<Enter>") for w in widgets)
+
+
 def test_save_keeps_other_keys_and_round_trips(tmp_path):
     p = tmp_path / "config.json"
     area = [[0, 0], [1, 0], [0.5, 1]]

@@ -55,6 +55,7 @@ not analyzed stay in the video folder and are analyzed on the next start. Only o
 
 With `"gui": true` in `config.json`, a window is open during the capture: **Record**, **Pause** and **Quit**
 buttons that do the same as the hotkeys (closing the window is Quit too), the status line, and all settings.
+Rest the mouse on a setting or a button to see what it does (in the run browser too).
 Save writes the settings you changed to `config.json`; they are used from the next start on. Closing the window
 while the last videos are analyzed leaves them for the next start, like a second Ctrl+C. While a folder picker
 (**...**) is open the capture goes on, but Quit only takes effect once you close the picker. The window needs Tcl/Tk,

@@ -6,6 +6,8 @@ next release (see "Releases" in the README).
 
 ## Unreleased
 
+- The `gui` window and the run browser explain their settings and buttons: rest the mouse on one to see what it
+  does.
 - With `recorder.manual` on, the analysis only starts when you stop the recording. Going into another zone no
   longer ends the video and starts a new one: the video waits as on a town trip, and the status line says to
   press the record hotkey to end it.

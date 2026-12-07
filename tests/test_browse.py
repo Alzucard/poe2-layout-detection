@@ -260,6 +260,10 @@ def window(zone, tk_root, questions, tmp_path):
     top.destroy()
 
 
+def test_buttons_have_tooltips(window):
+    assert all(b.bind("<Enter>") for b in window.buttons.values())
+
+
 def test_window_lists_zones_layouts_and_runs(window, zone):
     assert window.tree.get_children() == ("Zone",)
     assert window.tree.get_children("Zone") == ("Zone|A", "Zone|B", "Zone|C")

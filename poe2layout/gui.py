@@ -33,8 +33,51 @@ from .config import (
 )
 from .coverage import NOTE, coverage
 from .files import write_text_atomic
+from .tooltip import Tooltip
 
 CHOICES = {"log_level": LOG_LEVELS, "recorder.video_codec": tuple(VIDEO_CODECS), "overlay.corner": CORNERS}
+# the tooltip of each setting (the README's settings table says the same); a new setting needs one
+HELP = {
+    "monitor": "Monitor to film: 0 = the one the game is on (it follows the game), 1 = main, 2 = the next, ... "
+               "Default 0.",
+    "client_log": "Path to Path of Exile 2/logs/Client.txt. Leave it empty to find it automatically.",
+    "poll_interval": "Seconds between reads of the game log. Default 0.4.",
+    "data_dir": "Where runs, logs, videos, trash and the other files the program writes go. "
+                "Empty: userdata in the project folder.",
+    "runs_dir": "Where the runs are saved. A relative path is inside data_dir. Default runs.",
+    "log_level": "How much the log says. DEBUG logs every frame decision of the map stitching. Default INFO.",
+    "debug_snapshots": "Save the frame and its outline to logs/snapshots when the map tracking gets lost. "
+                       "Default off.",
+    "gui": "Show this window during the capture. Off: the capture runs in the console only.",
+    "hotkeys.quit": "Hotkey that stops the capture (letters, digits, F1-F24). Default ctrl+alt+q.",
+    "hotkeys.record": "Hotkey that starts and stops filming while recorder.manual is on. Default ctrl+alt+r.",
+    "hotkeys.pause": "Hotkey that pauses filming; press it again to go on with the same video. "
+                     "Default ctrl+alt+p.",
+    "recorder.fps": "Frames filmed per second (at least 0.2). Default 2.",
+    "recorder.video_dir": "Where zone videos wait for their analysis. A relative path is inside data_dir. "
+                          "Default videos.",
+    "recorder.video_codec": "HFYU is fast to write, FFV1 is about 20% smaller but slower. Default HFYU.",
+    "recorder.min_free_gb": "Filming pauses when the video disk has less free space than this many GB. Default 20.",
+    "recorder.manual": "On: only film between presses of the record hotkey. Off: film every zone you enter, "
+                       "which might be against the game's Terms of Service. Default on.",
+    "analysis.ocr_every": "Seconds of video between reads of the map labels. Default 1.0.",
+    "analysis.keep_instances": "Analyzed instances kept in memory, so coming back to one continues its map. "
+                               "Default 2.",
+    "analysis.keep_videos": "Move analyzed videos to <video_dir>/kept/ instead of deleting them, e.g. to analyze "
+                            "them again later. Default off.",
+    "training_frames.enabled": "Keep raw frames of the zone videos for training. Default off.",
+    "training_frames.every": "Seconds of video between kept frames. Default 4.0.",
+    "training_frames.max_mb": "Stop keeping frames once they take more than this many MB. Default 3000.",
+    "training_frames.jpeg_quality": "JPEG quality of the kept frames, 1 to 100. Default 95.",
+    "overlay.enabled": "Show the recording icon over the game. Default on.",
+    "overlay.corner": "The corner of the game's screen the recording icon is in. Default top_left.",
+}
+BUTTON_HELP = {
+    "record": "Starts filming the zone you are in, like the record hotkey. Pressing it again ends the recording and "
+              "hands the video to the analysis. Greyed out when recorder.manual is off: then every zone is filmed.",
+    "pause": "Pauses filming; press it again to go on with the same video. Like the pause hotkey.",
+    "quit": "Stops the capture, like the quit hotkey. The videos still waiting are analyzed first.",
+}
 FOLDERS = ("data_dir", "runs_dir", "recorder.video_dir")
 PATHS = (*FOLDERS, "client_log")
 TOS_WARNING = ("Filming every zone without a key press might be against the Path of Exile 2 Terms of Service.\n"
@@ -130,10 +173,15 @@ class Window:
         for name in ("record", "pause", "quit"):
             self.buttons[name] = ttk.Button(controls, text=name.capitalize(), state="disabled")
             self.buttons[name].pack(side="left", padx=(0, 4))
+            Tooltip(self.buttons[name], BUTTON_HELP[name])
         self.coverage_button = ttk.Button(controls, text="Coverage", command=self.show_coverage)
         self.coverage_button.pack(side="left", padx=(12, 0))
+        Tooltip(self.coverage_button, "Shows per act how many runs and layouts each zone has, and the chance "
+                                      "that the next run of a zone is a new layout.")
         self.runs_button = ttk.Button(controls, text="Runs", command=self.show_runs)
         self.runs_button.pack(side="left", padx=(4, 0))
+        Tooltip(self.runs_button, "Opens the run browser, a program of its own: look at the saved runs and fix "
+                                  "their grouping into layouts. The capture goes on meanwhile.")
         ttk.Separator(frame).grid(row=2, column=0, columnspan=3, sticky="ew", pady=10)
 
         self.rows: dict[str, tuple[type, tk.Variable]] = {}
@@ -143,7 +191,8 @@ class Window:
         self.warning = ttk.Label(frame, text=TOS_WARNING, foreground="red")
         r = 3
         for key, hint, value in plain_settings(cfg):
-            ttk.Label(frame, text=key).grid(row=r, column=0, sticky="w", padx=(0, 10), pady=2)
+            label = ttk.Label(frame, text=key)
+            label.grid(row=r, column=0, sticky="w", padx=(0, 10), pady=2)
             if hint is bool:
                 var = tk.BooleanVar(value=value)
                 widget = ttk.Checkbutton(frame, variable=var)
@@ -159,7 +208,11 @@ class Window:
                 if key in FOLDERS:
                     button = ttk.Button(frame, text="...", width=3, command=lambda var=var: self._browse(var))
                     button.grid(row=r, column=2, padx=(4, 0))
+                    Tooltip(button, "Pick the folder. The capture goes on meanwhile, but Quit waits until you "
+                                    "close the picker.")
                     self.browse_buttons[key] = button
+            Tooltip(label, HELP[key])
+            Tooltip(widget, HELP[key])
             self.rows[key], self.widgets[key], self.shown[key] = (hint, var), widget, value
             r += 1
             if key == "recorder.manual":
@@ -173,6 +226,8 @@ class Window:
         self.result.grid(row=r, column=0, columnspan=2, sticky="w", pady=(10, 0))
         self.save_button = ttk.Button(frame, text="Save", command=self.save)
         self.save_button.grid(row=r, column=2, sticky="e", pady=(10, 0))
+        Tooltip(self.save_button, "Checks the settings and writes the ones you changed to config.json. "
+                                  "They are used from the next start on.")
 
     def connect(self, quit_key, record_key, pause_key, step) -> None:
         """Let the buttons press the hotkeys (Hotkey objects: their `pressed` gets set, like a key press does).
