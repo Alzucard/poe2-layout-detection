@@ -1,9 +1,10 @@
 """Groups the saved runs of a zone into layouts, even when one is a mirrored or turned copy of another.
 
-The Tab map shows the ground squashed vertically: walls that run along the world axes show up at about +-39.5 deg on
-screen instead of +-45 (measured on saved runs). So a mirror or quarter turn in the world is only a plain flip along
-the screen axes. Along the diagonals it's a transpose stretched by k = tan(39.5 deg). TRANSFORMS holds the world's 8
-mirrors and rotations as they look on screen.
+The Tab map shows the ground squashed vertically: walls that run along the world axes show up at +-38.66 deg on
+screen instead of +-45: the ground is squashed to 0.8, and atan(0.8) = 38.66 deg. On saved runs, turned copies of one
+layout fit each other better at this angle than at the 39.5 deg used before. So a mirror or quarter turn in the
+world is only a plain flip along the screen axes. Along the diagonals it's a transpose stretched by k = 0.8.
+TRANSFORMS holds the world's 8 mirrors and rotations as they look on screen.
 """
 from __future__ import annotations
 
@@ -18,8 +19,7 @@ from .matching import locate
 
 log = get_logger("layouts")
 
-MAP_DIAGONAL_DEG = 39.5
-_K = float(np.tan(np.radians(MAP_DIAGONAL_DEG)))
+_K = 0.8                            # the Tab map squashes the ground vertically to 0.8
 TRANSFORMS = {                      # name -> 2x2 matrix on (x, y) screen pixels; det < 0 means mirrored
     "id": ((1, 0), (0, 1)),
     "flip_h": ((-1, 0), (0, 1)),
@@ -87,7 +87,8 @@ def transform_map(m: np.ndarray, name: str) -> np.ndarray:
     A = _matrix(name)
     corners = A @ np.array([[0, w - 1, 0, w - 1], [0, 0, h - 1, h - 1]], np.float64)
     lo = corners.min(axis=1)
-    size = np.ceil(corners.max(axis=1) - lo).astype(int) + 1
+    # The last pixel centre lands at corners.max: one more pixel past it would stay empty.
+    size = np.floor(corners.max(axis=1) - lo + 1e-6).astype(int) + 1
     out = cv2.warpAffine(m, np.hstack([A, -lo[:, None]]), (int(size[0]), int(size[1])), flags=cv2.INTER_LINEAR)
     return (out > 64).astype(np.uint8) * 255 if m.max() > 1 else (out > 0).astype(np.uint8)
 

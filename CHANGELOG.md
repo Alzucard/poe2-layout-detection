@@ -6,6 +6,10 @@ next release (see "Releases" in the README).
 
 ## Unreleased
 
+- Turned and mirrored copies of a layout are recognised better. The Tab map's world axes show at 38.66 degrees,
+  not 39.5. Runs saved earlier keep their layouts until you regroup the zone (delete its `layouts.json`). On the
+  saved runs tested, this splits Jungle Ruins into the layouts it really has and merges Deshar from 11 layouts
+  into 8.
 - The `gui` window and the run browser explain their settings and buttons: rest the mouse on one to see what it
   does.
 - With `recorder.manual` on, the analysis only starts when you stop the recording. Going into another zone no

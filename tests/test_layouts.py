@@ -50,6 +50,15 @@ def test_transform_map_keeps_the_whole_map(name):
     assert set(np.unique(transform_map(m // 255, name))) == {0, 1}           # a 0/1 map stays 0/1
 
 
+@pytest.mark.parametrize("name", ["diag", "anti_diag", "rot90", "rot270"])
+@pytest.mark.parametrize("h, w", [(50, 70), (101, 333), (240, 617), (512, 899)])
+def test_transform_map_adds_no_empty_edge(name, h, w):
+    m = np.zeros((h, w), np.uint8)
+    m[0] = m[-1] = m[:, 0] = m[:, -1] = 255                  # a 1 pixel frame around the map
+    out = transform_map(m, name)
+    assert out[0].any() and out[-1].any() and out[:, 0].any() and out[:, -1].any()
+
+
 def test_footprint_fills_the_space_inside_the_walls():
     ring = np.zeros((400, 400), np.uint8)
     cv2.circle(ring, (200, 200), 150, 255, 3)
