@@ -112,6 +112,28 @@ def test_suggested_additions_without_files(zones_file, tmp_path):
         {"new_zones": [], "new_connections": {}}
 
 
+def test_orientations(tmp_path, caplog):
+    p = tmp_path / "zones.json"
+    p.write_text(json.dumps({"Act 3": [
+        {"name": "Jungle Ruins", "orientations": "turns"},
+        {"name": "Temple of Kopec", "orientations": "upright"},
+        {"name": "Deshar"},
+        {"name": "Odd Zone", "orientations": "sideways"},
+    ]}), encoding="utf-8")
+    z = ZoneData(p)
+    assert z.orientations("Jungle Ruins") == "turns"
+    assert z.orientations("temple of kopec") == "upright"
+    assert z.orientations("Deshar") == "any" and z.orientations("Unknown") == "any" and z.orientations(None) == "any"
+    assert z.orientations("Odd Zone") == "any" and "sideways" in caplog.text
+
+
+def test_shipped_orientations_are_valid(caplog):
+    z = ZoneData()                                   # data/zones.json as shipped
+    assert "orientations" not in caplog.text          # a typo there would only log a warning
+    assert z.orientations("The Excavation") == z.orientations("The Molten Vault") == "upright"
+    assert z.orientations("Jungle Ruins") == "turns" and z.orientations("Deshar") == "any"
+
+
 def test_missing_or_corrupt_files(tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("{", encoding="utf-8")

@@ -4,9 +4,10 @@ import cv2
 import numpy as np
 import pytest
 
-from conftest import make_map
+from conftest import make_f_map, make_map
 from poe2layout.layouts import (
     DEFAULT_THRESHOLDS,
+    ORIENTATIONS,
     TRANSFORMS,
     MapVariants,
     MapView,
@@ -92,6 +93,18 @@ def test_run_fit_either_way_round():
     assert run_fit(MapVariants(small), MapVariants(m))[2] == "rot270"     # the turn back
 
 
+def test_run_fit_tries_only_the_zones_orientations():
+    m = make_f_map()
+    mirrored = MapVariants(transform_map(m, "flip_h"))
+    assert run_fit(MapVariants(m), mirrored)[2] == "flip_h"
+    ag, shape, orient = run_fit(MapVariants(m), mirrored, ORIENTATIONS["turns"])
+    assert orient in ORIENTATIONS["turns"] and not DEFAULT_THRESHOLDS.same_layout(ag, shape)
+    small = transform_map(m[60:, 80:].copy(), "rot90")
+    assert run_fit(MapVariants(small), MapVariants(m), ORIENTATIONS["turns"])[2] == "rot270"
+    assert run_fit(MapVariants(small), MapVariants(m), ORIENTATIONS["upright"])[2] == "id"
+    assert set(ORIENTATIONS["any"]) == set(TRANSFORMS)
+
+
 @pytest.fixture(scope="module")
 def maps():
     a, b = make_map(1), make_map(2)
@@ -106,6 +119,17 @@ def test_group_runs_from_scratch(maps):
     assert out["r2"]["layout"] == "B"
     assert out["r3"] == {"layout": "A", "orientation": "flip_v", "mirrored": True}
     assert out["r4"]["layout"] == "A" and out["r4"]["orientation"] == "id"
+
+
+def test_group_runs_keeps_mirrors_apart_where_the_zone_only_turns():
+    m = make_f_map()
+    runs = [("r1", MapVariants(m)), ("r2", MapVariants(transform_map(m, "rot90"))),
+            ("r3", MapVariants(transform_map(m, "flip_h"))), ("r4", MapVariants(transform_map(m, "diag")))]
+    out, _ = group_runs("Zone", runs, {})
+    assert {g["layout"] for g in out.values()} == {"A"}
+    out, _ = group_runs("Zone", runs, {}, orientations="turns")
+    assert out["r2"] == {"layout": "A", "orientation": "rot270", "mirrored": False}   # turned back onto r1
+    assert out["r3"]["layout"] == out["r4"]["layout"] == "B"       # the mirror image, in both of its turns
 
 
 def test_group_runs_keeps_known(maps):

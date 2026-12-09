@@ -7,12 +7,13 @@ import cv2
 import numpy as np
 import pytest
 
-from conftest import make_map
+from conftest import make_f_map, make_map
 from poe2layout import browse, library
 from poe2layout.browse import TRASH, Browser, delete_run, forget_run, merge_layouts, split_run, zone_runs
 from poe2layout.files import write_json_atomic
 from poe2layout.layouts import DEFAULT_THRESHOLDS, TRANSFORMS, transform_map, transform_then
 from poe2layout.library import RunLibrary, read_layouts
+from poe2layout.zones import ZoneData
 
 
 def entry(layout, orientation="id", mirrored=False, **more):
@@ -121,6 +122,20 @@ def test_without_a_split_the_same_new_run_joins_the_layouts(zone):
     write_json_atomic(zone / "layouts.json", layouts)
     save_run(zone, "r6", make_map(1))
     assert RunLibrary(zone.parent).layouts("Zone")["r2"]["layout"] == "A"
+
+
+def test_regrouping_uses_the_zones_orientations(tmp_path):
+    zones = tmp_path / "zones.json"
+    zones.write_text('{"Act": [{"name": "Zone", "orientations": "turns"}]}', encoding="utf-8")
+    d = tmp_path / "runs" / "Zone"
+    m = make_f_map()
+    for run_id, turn in (("r1", "id"), ("r2", "rot90"), ("r3", "flip_h")):
+        save_run(d, run_id, transform_map(m, turn))
+    assert len({g["layout"] for g in RunLibrary(d.parent).layouts("Zone").values()}) == 1
+    (d / "layouts.json").unlink()
+    out = RunLibrary(d.parent, zones=ZoneData(zones)).layouts("Zone")
+    assert out["r2"]["layout"] == out["r1"]["layout"]     # turned a quarter: the same layout
+    assert out["r3"]["layout"] != out["r1"]["layout"]     # mirrored: another one, in a zone that only turns
 
 
 def test_merge_survives_regrouping_and_a_bigger_save(zone):

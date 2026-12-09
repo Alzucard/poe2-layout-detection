@@ -30,6 +30,14 @@ TRANSFORMS = {                      # name -> 2x2 matrix on (x, y) screen pixels
     "rot90": ((0, -1 / _K), (_K, 0)),
     "rot270": ((0, 1 / _K), (-_K, 0)),
 }
+# Which of them one run of a zone can show against another (data/zones.json, "orientations"). The game's zone data says
+# how each zone may turn its maps: some never turn (upright), Jungle Ruins only turns and never mirrors, most allow
+# all 8. Trying only those keeps a mirrored map of a zone that never mirrors from passing as the same layout.
+ORIENTATIONS = {
+    "any": tuple(TRANSFORMS),
+    "turns": ("id", "rot90", "rot180", "rot270"),
+    "upright": ("id",),
+}
 
 
 @dataclass(frozen=True)
@@ -145,10 +153,12 @@ def footprint_iou(fa: np.ndarray, fb: np.ndarray, dx: int, dy: int) -> float:
     return float((A & B).sum()) / union if union else 0.0
 
 
-def run_fit(a: MapVariants, b: MapVariants) -> tuple[float, float, str]:
+def run_fit(a: MapVariants, b: MapVariants, orientations: tuple[str, ...] = ORIENTATIONS["any"]
+            ) -> tuple[float, float, str]:
     """Returns (outline agreement, shape overlap, orientation) of two maps at their best fit. We look for the smaller
-    map inside the bigger one in every orientation. The orientation is the TRANSFORMS entry that turns a's map into
-    b's.
+    map inside the bigger one in each of the given orientations (an ORIENTATIONS entry: each holds the inverse of
+    every turn in it, so swapping the maps keeps them valid). The orientation is the TRANSFORMS entry that turns a's
+    map into b's.
 
     Shape overlap is the IoU of the two filled footprints at that placement. Some zones (Clearfell) keep their outer
     shape but shuffle the obstacles inside. Then the walls only agree about 0.5, just like different layouts that
@@ -161,7 +171,7 @@ def run_fit(a: MapVariants, b: MapVariants) -> tuple[float, float, str]:
     if swapped:
         a, b = b, a
     best = None
-    for name in TRANSFORMS:
+    for name in orientations:
         v = a.view(name)
         dx, dy, ag = locate(v.image, b.base.image, cache=b.base.coarse_cache, partial_cache=v.coarse_cache)
         if best is None or ag > best[0]:
@@ -201,7 +211,7 @@ def _same_screen(a: tuple | None, b: tuple | None) -> bool:
 def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                thresholds: LayoutThresholds = DEFAULT_THRESHOLDS,
                screens: dict[str, tuple[int, int]] | None = None,
-               notes: list[str] | None = None) -> tuple[dict[str, dict], bool]:
+               notes: list[str] | None = None, orientations: str = "any") -> tuple[dict[str, dict], bool]:
     """Sort runs [(instance id, maps)] into layouts. `known` is the previous result (layouts.json): runs found there
     keep their group, so each new run is only compared against the others once. A run that fits several groups joins
     them together (two runs that explored different halves get linked by a third one that saw both).
@@ -214,9 +224,12 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
 
     notes: when given, the line about each new run goes there instead of into the log (see RunLibrary.layouts).
 
+    orientations: the ORIENTATIONS key of the zone. Only those turns are tried when a new run is compared.
+
     Returns ({instance id: {"layout", "orientation", "mirrored"[, "manual"]}}, changed)."""
     ids = {n for n, _ in runs}
     maps = dict(runs)
+    allowed = ORIENTATIONS[orientations]
     screens = screens or {}
     groups = {n: g["layout"] for n, g in known.items()
               if n in ids and isinstance(g, dict) and g.get("orientation") in TRANSFORMS}
@@ -235,7 +248,7 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
         for m, g in list(groups.items()):
             if g in hits or not _same_screen(screens.get(n), gscreen.get(g)):
                 continue
-            ag, shape, tf = run_fit(variants, maps[m])
+            ag, shape, tf = run_fit(variants, maps[m], allowed)
             if thresholds.same_layout(ag, shape):
                 hits[g] = transform_then(tf, orient[m])
         if hits:

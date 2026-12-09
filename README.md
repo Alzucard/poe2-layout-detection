@@ -198,7 +198,8 @@ to is kept only in `layouts.json`, because layouts can merge when a later run sh
 "G1_3_1608916677": {"layout": "A", "orientation": "flip_h", "mirrored": true}
 ```
 
-`"manual": true` marks a run you merged or split in the run browser.
+`"manual": true` marks a run you merged or split in the run browser. Deleting `layouts.json` regroups the
+zone's runs from scratch the next time a run of it is analysed, and forgets those merges and splits.
 
 `meta.json` (`"version": 2`):
 
@@ -264,6 +265,12 @@ says how a run's map is turned against the first run of its layout:
 
 The Tab map squashes the ground vertically, so quarter turns and diagonal mirrors are not plain image
 rotations.
+
+Some zones never turn or mirror their maps. `"orientations"` in a zone's entry in `data/zones.json` says so, and
+only those turns are tried when its runs are compared: `"upright"` (never turned: Clearfell, Temple of Kopec, ...)
+or `"turns"` (turned, never mirrored: Jungle Ruins). Zones without it are tried in all 8 orientations. The values
+come from the game's zone data (as published by RePoE). That way a mirror image of another layout can't pass as
+the same layout.
 
 ## Training data (optional)
 

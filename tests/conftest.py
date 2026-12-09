@@ -76,6 +76,17 @@ def make_map(seed: int, w: int = 700, h: int = 500, turns: int = 14) -> np.ndarr
     return m
 
 
+def make_f_map() -> np.ndarray:
+    """A map picture shaped like the letter F, with a round room in its foot. No turn of it looks like its mirror
+    image, which make_map's straight corridors often do."""
+    m = np.zeros((560, 700), np.uint8)
+    pts = np.array([(60, 40), (640, 40), (640, 160), (220, 160), (220, 250), (470, 250), (470, 360), (220, 360),
+                    (220, 520), (60, 520)], np.int32)
+    cv2.polylines(m, [pts], True, 255, 2)
+    cv2.circle(m, (140, 440), 40, 255, 2)
+    return m
+
+
 @pytest.fixture(scope="session")
 def world() -> np.ndarray:
     return make_world()

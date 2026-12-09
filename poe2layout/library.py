@@ -25,7 +25,7 @@ from .logs import get_logger
 from .outline import denoise_map
 from .render import render_floors, render_run_images
 from .stitcher import Stitcher
-from .zones import Instance
+from .zones import Instance, ZoneData
 
 log = get_logger("library")
 
@@ -106,11 +106,12 @@ class RunLibrary:
     """Not thread-safe; only the analysis thread uses it."""
 
     def __init__(self, runs_dir: Path, diagnostics_dir: Path | None = None, keep_zones: int = 2,
-                 thresholds: LayoutThresholds = DEFAULT_THRESHOLDS):
+                 thresholds: LayoutThresholds = DEFAULT_THRESHOLDS, zones: ZoneData | None = None):
         self.runs_dir = runs_dir
         self.diagnostics_dir = diagnostics_dir   # pictures of maps too small to save go here
         self.keep_zones = keep_zones             # zones whose runs stay loaded (plus turned variants, ~20 MB a run)
         self.thresholds = thresholds
+        self.zones = zones                       # says which turns each zone allows; without it all are tried
         self._cache: dict[str, list[SavedRun]] = {}
 
     def zone_dir(self, zone: str) -> Path:
@@ -345,4 +346,5 @@ class RunLibrary:
     def _group(self, zone: str, known: dict, notes: list[str]) -> tuple[dict[str, dict], bool]:
         runs = [r for r in self.runs(zone) if r.folder.is_dir()]   # the run browser may have moved one to the trash
         screens = {r.id: tuple(r.meta["screen"]) for r in runs if r.meta.get("screen")}
-        return group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, screens, notes)
+        orientations = self.zones.orientations(zone) if self.zones else "any"
+        return group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, screens, notes, orientations)

@@ -28,6 +28,7 @@
       "name": "Clearfell",
       "id": "G1_2",
       "act": 1,
+      "orientations": "upright",
       "connections": [
         "Clearfell Encampment",
         "Mud Burrow",
@@ -235,6 +236,7 @@
       "name": "The Manor Ramparts",
       "id": "G1_14",
       "act": 1,
+      "orientations": "upright",
       "connections": [
         "Ogham Village",
         "Ogham Manor"
@@ -249,6 +251,7 @@
       "name": "Ogham Manor",
       "id": "G1_15",
       "act": 1,
+      "orientations": "upright",
       "connections": [
         "The Manor Ramparts"
       ],
@@ -349,6 +352,7 @@
       "name": "The Halani Gates",
       "id": "G2_3",
       "act": 2,
+      "orientations": "upright",
       "connections": [
         "The Ardura Caravan",
         "Traitor's Passage"
@@ -623,6 +627,7 @@
       "name": "Jungle Ruins",
       "id": "G3_3",
       "act": 3,
+      "orientations": "turns",
       "connections": [
         "Ziggurat Encampment",
         "Infested Barrens",
@@ -782,6 +787,7 @@
       "name": "The Drowned City",
       "id": "G3_8",
       "act": 3,
+      "orientations": "upright",
       "connections": [
         "Ziggurat Encampment",
         "The Molten Vault",
@@ -800,6 +806,7 @@
       "name": "The Molten Vault",
       "id": "G3_9",
       "act": 3,
+      "orientations": "upright",
       "connections": [
         "The Drowned City"
       ],
@@ -813,6 +820,7 @@
       "name": "Apex of Filth",
       "id": "G3_11",
       "act": 3,
+      "orientations": "upright",
       "connections": [
         "The Drowned City"
       ],
@@ -832,6 +840,7 @@
       "name": "Temple of Kopec",
       "id": "G3_12",
       "act": 3,
+      "orientations": "upright",
       "connections": [
         "Ziggurat Encampment"
       ],
@@ -845,6 +854,7 @@
       "name": "Utzaal",
       "id": "G3_14",
       "act": 3,
+      "orientations": "upright",
       "connections": [
         "Ziggurat Encampment (Past)",
         "Aggorat"
@@ -898,6 +908,17 @@
         {
           "name": "The Testing Pit"
         }
+      ]
+    }
+  ],
+  "Act4": [
+    {
+      "name": "The Excavation",
+      "id": "G4_10",
+      "act": 4,
+      "orientations": "upright",
+      "connections": [
+        "Kingsmarch"
       ]
     }
   ]

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .config import ZONES_PATH
 from .files import read_json, write_json_atomic
+from .layouts import ORIENTATIONS
 from .logs import get_logger
 
 log = get_logger("zones")
@@ -64,11 +65,13 @@ def is_town(zone: str | None, instance: Instance | None = None) -> bool:
 
 
 class ZoneData:
-    """Gates and points of interest of each zone. Not thread-safe; only the analysis thread uses it."""
+    """Gates, points of interest and allowed map turns of each zone. Not thread-safe; only the analysis thread uses
+    it."""
 
     def __init__(self, zones_path: Path = ZONES_PATH, learned_path: Path | None = None):
         self._points: dict[str, list[str]] = {}     # zone_key -> point of interest names
         self._gates: dict[str, list[str]] = {}      # zone_key -> gate names (both directions)
+        self._orientations: dict[str, str] = {}     # zone_key -> ORIENTATIONS key, where zones.json gives one
         self._learned_path = learned_path
         self._learned: dict[str, list[str]] = {}    # zone_key -> gate names learned from your zone changes
         try:
@@ -79,6 +82,12 @@ class ZoneData:
         for zones in acts.values():
             for z in zones:
                 self._points[zone_key(z["name"])] = [p["name"] for p in z.get("points_of_interest", [])]
+                if "orientations" in z:
+                    if z["orientations"] in ORIENTATIONS:
+                        self._orientations[zone_key(z["name"])] = z["orientations"]
+                    else:
+                        log.warning("%s: %r has orientations %r, which isn't one of %s - all turns are tried",
+                                    zones_path, z["name"], z["orientations"], ", ".join(ORIENTATIONS))
                 for other in z.get("connections", []):
                     # a passage has a gate at both ends, even where zones.json only lists one direction
                     self._add_gate(self._gates, z["name"], other)
@@ -109,6 +118,10 @@ class ZoneData:
     def exits(self, zone: str | None) -> set[str]:
         """zone_keys of the zones this zone connects to, or empty if we don't know."""
         return {zone_key(n) for n in self.gates(zone)}
+
+    def orientations(self, zone: str | None) -> str:
+        """How the zone's maps can be turned against each other (a layouts.ORIENTATIONS key); "any" if unknown."""
+        return self._orientations.get(zone_key(zone), "any") if zone else "any"
 
     def points_of_interest(self, zone: str | None) -> list[str]:
         return list(self._points.get(zone_key(zone), [])) if zone else []

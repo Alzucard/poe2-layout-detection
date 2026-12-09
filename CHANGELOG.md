@@ -4,6 +4,16 @@ What changed in each release. Versions follow [SemVer](https://semver.org): `1.0
 features, `2.0.0` breaks old `config.json` settings or saved runs. New changes go under "Unreleased" until the
 next release (see "Releases" in the README).
 
+## Unreleased
+
+- Zones that never turn or never mirror their maps are compared only in the orientations they can show:
+  Clearfell, The Manor Ramparts, Ogham Manor, The Halani Gates, The Drowned City, The Molten Vault, Apex of Filth,
+  Temple of Kopec, Utzaal and The Excavation stay upright, and Jungle Ruins turns but doesn't mirror. A mirror image
+  of another layout can no longer join it there, and those zones are compared faster. Runs saved earlier keep their
+  layouts. To regroup a zone, delete its `layouts.json`: this also forgets the runs you merged or split in the run
+  browser.
+- The Excavation (Act 4) is now in `data/zones.json`.
+
 ## 1.2.0 - 2026-12-09
 
 - Turned and mirrored copies of a layout are recognised better. The Tab map's world axes show at 38.66 degrees,
