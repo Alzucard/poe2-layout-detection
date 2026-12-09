@@ -4,7 +4,7 @@ What changed in each release. Versions follow [SemVer](https://semver.org): `1.0
 features, `2.0.0` breaks old `config.json` settings or saved runs. New changes go under "Unreleased" until the
 next release (see "Releases" in the README).
 
-## Unreleased
+## 1.2.0 - 2026-12-09
 
 - Turned and mirrored copies of a layout are recognised better. The Tab map's world axes show at 38.66 degrees,
   not 39.5. Runs saved earlier keep their layouts until you regroup the zone (delete its `layouts.json`). On the
