@@ -312,17 +312,7 @@ class Stitcher:
         self._last_lines = int((mask > 0).sum() / (self.scale * self.scale))
         self._last_mask = mask
         if not self._enough(mask, self.min_lines):
-            if self.offset is not None and is_black(frame_bgr, self.map_area):
-                # This is another floor or a teleport. Searching the map for the next frame could glue another floor
-                # onto this one (Temple of Kopec), so we start a new piece. If it turns out to be the same floor,
-                # try_merge puts it back.
-                log.info("screen went black: map piece put aside (%d frames)", self.frames)
-                if self.frames >= STABLE_FRAMES:
-                    self._archive_piece()
-                self.reset()
-                self._new_floor()
-                return StepResult.FADED
-            return StepResult.SKIPPED
+            return self._too_little_outline(frame_bgr)
         h, w = mask.shape
         shift = view_shift(frame_bgr)
         if self.offset is None:
@@ -339,31 +329,7 @@ class Stitcher:
                 self.method = TrackMethod.LOST
                 self._synced = False
         if pos is None:
-            self._unsynced = self._unsynced + 1 if not self._synced else 0
-            # We've lost the position for a while now. Rather than staying stuck for the rest of the zone, put this
-            # piece aside and start a new one from this frame.
-            if (self._unsynced >= LOST_FOR_GOOD and self.frames >= STABLE_FRAMES
-                    and self._enough(mask, self.start_lines)):
-                self._archive_piece()
-                self.reset()
-                if self._floor_unsure:       # lost since a gap, so this may be another floor; a merge will tell
-                    self._new_floor()
-                self._start_piece(mask, shift)
-                return StepResult.NEW_PIECE
-            # If the first frames of a map don't hold together, it started on a bad frame: the old zone's map, the
-            # loading screen right after a zone change, or effects. Throw it away and start again, from this frame if it
-            # has enough outline. A start that lost START_GIVE_UP frames per placed frame is dropped right away. Waiting
-            # the full 12 frames cost about 6 s and ~300 px of the entrance in Hunting Grounds, and 25 of the 38
-            # restarts in the log had placed only 1-2 frames.
-            lost_since = self._attempts - (self.frames - 1)
-            if self.frames < STABLE_FRAMES and self.frames < self._attempts * START_MIN_SHARE and (
-                    self._attempts >= START_MAX_ATTEMPTS or lost_since >= START_GIVE_UP * self.frames):
-                self._restart_info = (self.frames, self._attempts)
-                self.reset()
-                if self._enough(mask, self.start_lines):
-                    self._start_piece(mask, shift)
-                return StepResult.RESTARTED
-            return StepResult.LOST
+            return self._not_located(mask, shift)
         self.offset = pos
         self._unsynced = 0
         self._floor_unsure = False
@@ -371,6 +337,46 @@ class Stitcher:
         if self.pieces and self.frames % MERGE_EVERY == 0:
             self.try_merge()
         return StepResult.TRACKED
+
+    def _too_little_outline(self, frame_bgr: np.ndarray) -> StepResult:
+        """The frame has too little outline to place. A black screen while a map is going on starts a new piece."""
+        if self.offset is None or not is_black(frame_bgr, self.map_area):
+            return StepResult.SKIPPED
+        # This is another floor or a teleport. Searching the map for the next frame could glue another floor onto this
+        # one (Temple of Kopec), so we start a new piece. If it turns out to be the same floor, try_merge puts it back.
+        log.info("screen went black: map piece put aside (%d frames)", self.frames)
+        if self.frames >= STABLE_FRAMES:
+            self._archive_piece()
+        self.reset()
+        self._new_floor()
+        return StepResult.FADED
+
+    def _not_located(self, mask: np.ndarray, shift: int) -> StepResult:
+        """The frame could not be placed on the map: LOST, or after too many of those a new piece or a restart."""
+        self._unsynced = self._unsynced + 1 if not self._synced else 0
+        # We've lost the position for a while now. Rather than staying stuck for the rest of the zone, put this piece
+        # aside and start a new one from this frame.
+        if self._unsynced >= LOST_FOR_GOOD and self.frames >= STABLE_FRAMES and self._enough(mask, self.start_lines):
+            self._archive_piece()
+            self.reset()
+            if self._floor_unsure:       # lost since a gap, so this may be another floor; a merge will tell
+                self._new_floor()
+            self._start_piece(mask, shift)
+            return StepResult.NEW_PIECE
+        # If the first frames of a map don't hold together, it started on a bad frame: the old zone's map, the
+        # loading screen right after a zone change, or effects. Throw it away and start again, from this frame if it
+        # has enough outline. A start that lost START_GIVE_UP frames per placed frame is dropped right away. Waiting
+        # the full 12 frames cost about 6 s and ~300 px of the entrance in Hunting Grounds, and 25 of the 38
+        # restarts in the log had placed only 1-2 frames.
+        lost_since = self._attempts - (self.frames - 1)
+        if self.frames < STABLE_FRAMES and self.frames < self._attempts * START_MIN_SHARE and (
+                self._attempts >= START_MAX_ATTEMPTS or lost_since >= START_GIVE_UP * self.frames):
+            self._restart_info = (self.frames, self._attempts)
+            self.reset()
+            if self._enough(mask, self.start_lines):
+                self._start_piece(mask, shift)
+            return StepResult.RESTARTED
+        return StepResult.LOST
 
     def _start_piece(self, mask: np.ndarray, shift: int = 0) -> None:
         """Start a map (or piece) from this frame, in the middle of the canvas."""

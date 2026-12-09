@@ -27,7 +27,7 @@ from .layouts import (
     transform_inverse,
     transform_then,
 )
-from .library import LAYOUTS, layouts_lock, load_run, read_layouts
+from .library import LAYOUTS, layouts_lock, load_run, read_layouts, saved_run_folders
 from .tooltip import Tooltip
 
 TRASH = "trash"                        # <data_dir>/trash/<zone>/<instance id>: deleted runs, for you to empty. Not
@@ -50,7 +50,7 @@ def zone_runs(zone_dir: Path) -> dict[str, dict]:
     """{instance id: its layouts.json entry} of every run saved in the zone, sorted by id. A run that layouts.json
     doesn't have yet gets layout UNSORTED."""
     known = read_layouts(zone_dir)
-    ids = sorted(p.name for p in zone_dir.iterdir() if (p / "map.png").is_file() and "." not in p.name)
+    ids = [p.name for p in saved_run_folders(zone_dir)]
     return {n: known.get(n) or {"layout": UNSORTED, "orientation": "id", "mirrored": False} for n in ids}
 
 
@@ -280,14 +280,14 @@ class Browser:
         keep, other = sorted((layouts[0][1], layouts[1][1]), key=layout_order)
 
         def ask(agreement: float, shape: float, turn: str) -> bool:
-            fit = f"agreement {agreement:.2f}, overlap {shape:.2f}"
+            scores = f"agreement {agreement:.2f}, overlap {shape:.2f}"
             mirrored = " (mirrored)" if is_mirrored(turn) else ""
             turned = "the same way round" if turn == "id" else f"turned {turn}{mirrored}"
             if not messagebox.askyesno("Merge", f"Move the runs of layout {other} into layout {keep} ({zone})?\n\n"
-                                       f"Layout {other} fits {keep} {turned} ({fit}).", parent=self.root):
+                                       f"Layout {other} fits {keep} {turned} ({scores}).", parent=self.root):
                 return False
             return DEFAULT_THRESHOLDS.same_layout(agreement, shape) or messagebox.askyesno(
-                "Merge", f"These maps don't look like one layout ({fit}), so the turn may be wrong too - "
+                "Merge", f"These maps don't look like one layout ({scores}), so the turn may be wrong too - "
                          "merge anyway?", icon="warning", parent=self.root)
 
         self._say("Comparing the maps...")

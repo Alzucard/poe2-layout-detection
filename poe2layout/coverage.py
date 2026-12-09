@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .config import ZONES_PATH
 from .files import read_json, safe_name
-from .library import NEW, OLD
+from .library import read_layouts, saved_run_folders
 from .zones import is_town, zone_key
 
 MIN_RUNS = 3                   # fewer runs than this are too few to tell
@@ -40,11 +40,9 @@ class ZoneCoverage:
 def zone_coverage(name: str, folder: Path) -> ZoneCoverage:
     """A zone's runs are its folders with a map.png (saves cut short end in .new or .old); their layouts come from
     layouts.json. Runs not grouped yet count as runs, but not for the chance."""
-    runs = set()
-    if folder.is_dir():
-        runs = {p.name for p in folder.iterdir() if p.suffix not in (NEW, OLD) and (p / "map.png").exists()}
+    runs = {p.name for p in saved_run_folders(folder)}
     try:
-        grouped = read_json(folder / "layouts.json", default={})
+        grouped = read_layouts(folder)
     except (OSError, ValueError):
         grouped = {}
     letters = Counter(v["layout"] for k, v in grouped.items() if k in runs)

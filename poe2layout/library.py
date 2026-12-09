@@ -55,6 +55,13 @@ class SaveResult:
     meta: dict
 
 
+def saved_run_folders(zone_dir: Path) -> list[Path]:
+    """The zone's saved runs: its folders with a map.png, sorted. Saves that were cut short (ending in .new or .old)
+    don't count."""
+    return sorted(p for p in zone_dir.iterdir() if p.is_dir() and p.suffix not in (NEW, OLD)
+                  and (p / "map.png").exists()) if zone_dir.is_dir() else []
+
+
 def read_layouts(zone_dir: Path) -> dict:
     """The zone's layouts.json ({} when there's none yet). Raises ValueError if it's corrupt."""
     return read_json(zone_dir / LAYOUTS, default={})
@@ -120,9 +127,7 @@ class RunLibrary:
         return len(self._saved_folders(zone))
 
     def _saved_folders(self, zone: str) -> list[Path]:
-        d = self.zone_dir(zone)
-        return sorted(p for p in d.iterdir() if p.is_dir() and p.suffix not in (NEW, OLD)
-                      and (p / "map.png").exists()) if d.is_dir() else []
+        return saved_run_folders(self.zone_dir(zone))
 
     def _run_folders(self, zone: str) -> list[Path]:
         """The zone's run folders, after finishing or dropping any saves that were cut short (see save)."""
@@ -172,6 +177,21 @@ class RunLibrary:
             log.info("run in %r not saved: %s already holds a bigger map of this instance (%d vs %d px)",
                      zone, folder.name, old_px, map_px)
             return None
+        meta = self._meta(zone, stitcher, instance, came_from, exits, floors)
+        self._write_swapped(folder, floors, meta)
+        if old is not None:
+            self._forget_layout(zone, run_id)     # the bigger map gets sorted in from scratch, not by its old grouping
+        if zone in self._cache:                   # the zone's loaded runs, with this one (re)loaded
+            loaded = [r for r in self._cache[zone] if r.id != run_id]
+            run = load_run(folder)
+            self._cache[zone] = sorted([*loaded, *([run] if run else [])], key=lambda r: r.folder)
+        return SaveResult(folder, meta)
+
+    @staticmethod
+    def _meta(zone: str, stitcher: Stitcher, instance: Instance, came_from: str | None, exits: set[str],
+              floors: list) -> dict:
+        """The run's meta.json."""
+        first = floors[0]
         floor_labels = without_screen_fixed([f.labels for f in floors])
         labels = [lb.to_json() for lb in floor_labels[0]]
         route = first.path
@@ -180,11 +200,11 @@ class RunLibrary:
                          "labels": [lb.to_json() for lb in f_labels],
                          "path": thinned(f.path), "path_t": thinned(f.path_t)}
                         for i, (f, f_labels) in enumerate(zip(floors[1:], floor_labels[1:], strict=True), 2)]
-        meta = {
+        return {
             "version": META_VERSION,
             "analyzer": __version__,              # the program version that made the run, to find runs worth redoing
             "zone": zone,
-            "instance": run_id,
+            "instance": instance.id,
             "zone_code": instance.code,
             "seed": instance.seed,
             "scale": stitcher.scale,
@@ -198,18 +218,23 @@ class RunLibrary:
             "path_t": thinned(first.path_t),       # tick of each path point (see Stitcher.path_t); gaps are lost time
             "other_floors": other_floors,         # floors 2, 3, ...: each with its own map, labels and route
         }
-        # The whole run (maps, meta.json, pictures) gets written into <id>.new and then swapped in, so the maps and
-        # meta.json always belong together. A crash leaves either the earlier run or the new one (see _run_folders).
+
+    @staticmethod
+    def _write_swapped(folder: Path, floors: list, meta: dict) -> None:
+        """The whole run (maps, meta.json, pictures) gets written into <id>.new and then swapped in, so the maps and
+        meta.json always belong together. A crash leaves either the earlier run or the new one (see _run_folders)."""
+        first = floors[0]
         new = folder.with_name(folder.name + NEW)
         shutil.rmtree(new, ignore_errors=True)
         new.mkdir(parents=True)
-        for name, img in [("map.png", m), *((f"map_floor{i}.png", f.image) for i, f in enumerate(floors[1:], 2))]:
+        for name, img in [("map.png", first.image),
+                          *((f"map_floor{i}.png", f.image) for i, f in enumerate(floors[1:], 2))]:
             if not imwrite(new / name, img):
                 raise OSError(f"{folder / name}: the map could not be encoded - run not saved")
         write_json_atomic(new / "meta.json", meta)
         try:
-            render_run_images(new, m, meta, path=route, times=first.path_t)
-            for i, (f, f_meta) in enumerate(zip(floors[1:], other_floors, strict=True), 2):
+            render_run_images(new, first.image, meta, path=first.path, times=first.path_t)
+            for i, (f, f_meta) in enumerate(zip(floors[1:], meta["other_floors"], strict=True), 2):
                 render_run_images(new, f.image, f_meta, path=f.path, times=f.path_t, suffix=f"_floor{i}")
             if len(floors) > 1:
                 render_floors(new, [f.image for f in floors])
@@ -219,13 +244,6 @@ class RunLibrary:
             folder.rename(folder.with_name(folder.name + OLD))
         new.rename(folder)
         shutil.rmtree(folder.with_name(folder.name + OLD), ignore_errors=True)
-        if old is not None:
-            self._forget_layout(zone, run_id)     # the bigger map gets sorted in from scratch, not by its old grouping
-        if zone in self._cache:                   # the zone's loaded runs, with this one (re)loaded
-            loaded = [r for r in self._cache[zone] if r.id != run_id]
-            run = load_run(folder)
-            self._cache[zone] = sorted([*loaded, *([run] if run else [])], key=lambda r: r.folder)
-        return SaveResult(folder, meta)
 
     def _run_folder(self, zone: str, run_id: str) -> Path:
         """The run's folder. A folder the first version named after its layout (A_<seed>) is renamed to the instance
