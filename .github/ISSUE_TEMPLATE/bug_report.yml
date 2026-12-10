@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version
       description: The output of `python -m poe2layout --version` (the log also names it at every start).
-      placeholder: poe2layout 1.1.0
+      placeholder: poe2layout 1.2.0
     validations:
       required: true
   - type: dropdown
