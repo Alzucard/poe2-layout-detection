@@ -11,6 +11,10 @@ import pytest
 
 FRAME_W, FRAME_H = 1920, 1080
 
+# pytest already runs up to 8 test processes at once; OpenCV using every CPU thread in each of them as well makes
+# the PC lag while the tests run
+cv2.setNumThreads(1)
+
 
 @pytest.fixture(scope="session")
 def tk_root():
