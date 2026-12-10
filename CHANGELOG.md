@@ -13,6 +13,13 @@ next release (see "Releases" in the README).
   layouts. To regroup a zone, delete its `layouts.json`: this also forgets the runs you merged or split in the run
   browser.
 - The Excavation (Act 4) is now in `data/zones.json`.
+- Each run's `meta.json` has the game's version (`game_version`, like `0.5.5h`), read from the game log, and the
+  run browser shows it.
+- A hotkey that doesn't work, because another program uses it or the setting can't be read, now shows in the status
+  line and the `gui` window, not only in the log.
+- Runs filmed at different screen sizes (like 1080p and 1440p) are grouped together: their maps are scaled to one
+  size before they're compared. Before, they were never compared. Runs saved earlier keep their layouts until you
+  regroup the zone (delete its `layouts.json`).
 
 ## 1.2.0 - 2026-12-09
 

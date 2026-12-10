@@ -22,13 +22,20 @@ A = ZoneEvent("Clearfell", Instance("G1_2", 1), 3)
 def test_detector_follows_zone_changes():
     d = Detector(Config())
     d._handle(A)
-    assert d.get_state() == {"status": "in zone", "zone": "Clearfell", "instance": Instance("G1_2", 1)}
+    assert d.get_state() == {"status": "in zone", "zone": "Clearfell", "instance": Instance("G1_2", 1),
+                             "game_version": None}
     d._handle(ZoneEvent(None, None, None))                       # character select
     assert d.get_state()["zone"] is None and d.get_state()["status"] == "waiting"
     d._handle(A)
     assert d.get_state()["zone"] == "Clearfell"
     d._handle(ZoneEvent("Clearfell", Instance("G1_2", 2), 3))   # same zone, new instance
     assert d.get_state()["instance"] == Instance("G1_2", 2)
+
+
+def test_detector_passes_on_the_game_version():
+    d = Detector(Config())
+    d._handle(ZoneEvent("Clearfell", Instance("G1_2", 1), 3, "0.5.5h"))
+    assert d.get_state()["game_version"] == "0.5.5h"
 
 
 def test_detector_logs_each_visit_once(caplog):
@@ -246,6 +253,22 @@ def test_hotkeys_start_and_stop():
     assert not any(hk.is_alive() or hk.pressed.is_set() for hk in keys)
 
 
+def test_hotkey_taken_by_another_program_says_so():
+    first, second = Hotkey("ctrl+alt+shift+f22", "quit"), Hotkey("ctrl+alt+shift+f22", "pause")
+    first.start()
+    for _ in range(50):
+        if first._thread_id:
+            break
+        time.sleep(0.02)
+    time.sleep(0.1)
+    second.start()
+    second.join(timeout=2)                                       # a failed RegisterHotKey ends the thread
+    first.stop()
+    first.join(timeout=2)
+    assert first.error is None
+    assert second.error == "the pause hotkey ctrl+alt+shift+f22 doesn't work: another program uses it"
+
+
 def test_repeated_loop_error_is_logged_once(caplog):
     from poe2layout.threads import StatefulThread
     t = StatefulThread("worker", {})
@@ -377,6 +400,7 @@ class Idle:
     def __init__(self, *args, **kwargs):
         self.spec = args[0] if args and isinstance(args[0], str) else ""
         self.pressed = threading.Event()
+        self.error = None
 
     def get_state(self):
         return {}
@@ -405,6 +429,37 @@ def test_capture_with_the_window(idle_capture, tmp_path):
     assert callable(window.step)                    # run by the window while its folder picker holds up wait()
     assert window.statuses == ["waiting for a zone | analysis idle"]
     assert window.finished                          # Quit was clicked: the buttons are off
+
+
+def test_zone_and_game_version_go_to_the_recorder(idle_capture, monkeypatch, tmp_path):
+    calls = []
+
+    class InZone(Idle):
+        def get_state(self):
+            return {"status": "in zone", "zone": "Clearfell", "instance": Instance("G1_2", 1), "game_version": "0.5.5h"}
+
+    class Recorder(Idle):
+        def set_zone(self, *args):
+            calls.append(args)
+
+    monkeypatch.setattr(idle_capture, "Detector", InZone)
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", Recorder)
+    idle_capture.capture(Config(data_dir=str(tmp_path)), FakeWindow())
+    assert calls[0] == ("Clearfell", Instance("G1_2", 1), "0.5.5h")
+
+
+def test_status_line_shows_a_hotkey_that_does_not_work(idle_capture, monkeypatch, tmp_path):
+    class TakenPause(Idle):
+        def __init__(self, spec, name):
+            super().__init__(spec, name)
+            if name == "pause":
+                self.error = "the pause hotkey ctrl+alt+p doesn't work: another program uses it"
+
+    monkeypatch.setattr(idle_capture, "Hotkey", TakenPause)
+    window = FakeWindow()
+    idle_capture.capture(Config(data_dir=str(tmp_path)), window)
+    assert window.statuses == ["waiting for a zone | analysis idle | "
+                               "the pause hotkey ctrl+alt+p doesn't work: another program uses it"]
 
 
 def test_window_keeps_answering_while_the_last_video_is_closed(idle_capture, monkeypatch, tmp_path):

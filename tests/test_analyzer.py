@@ -17,8 +17,8 @@ from poe2layout.zones import Instance, ZoneData
 INSTANCE = Instance("G1_2", 77)
 
 
-def film(folder, world, start, n, came_from="Clearfell Encampment"):
-    v = ZoneVideo(folder, "HFYU", 2.0, "Clearfell", INSTANCE, came_from)
+def film(folder, world, start, n, came_from="Clearfell Encampment", game_version="0.5.5h"):
+    v = ZoneVideo(folder, "HFYU", 2.0, "Clearfell", INSTANCE, came_from, game_version)
     for i in range(n):
         v.write(frame_at(world, start[0] + 25 * i, start[1] + 12 * i), 1000.0 + i / 2)
     return v.close()
@@ -38,6 +38,7 @@ def test_video_becomes_a_saved_run(analyzer, world):
     folder = cfg.runs_root / "Clearfell" / INSTANCE.id
     meta = read_json(folder / "meta.json")
     assert meta["frames"] == 34 and meta["came_from"] == "Clearfell Encampment"
+    assert meta["game_version"] == "0.5.5h"
     assert read_json(cfg.runs_root / "Clearfell" / "layouts.json")[INSTANCE.id]["layout"] == "A"
     assert list(cfg.video_dir.iterdir()) == []                  # the video and visit file are deleted
     assert ("Clearfell", INSTANCE) in an._parked
@@ -354,6 +355,7 @@ def test_visit_file_of_the_old_recorder_is_read(tmp_path):
     p.write_text(json.dumps(head) + '\n{"t": 1.0}\n{"gap": true}\n{"t": 9.0}\n', encoding="utf-8")
     rec = read_visit_file(p)
     assert (rec.zone, rec.instance, rec.came_from) == ("Clearfell", INSTANCE, "Clearfell Encampment")
+    assert rec.game_version is None                              # it didn't write one
     assert rec.times == [1.0, 9.0] and rec.gaps == {1}
 
 

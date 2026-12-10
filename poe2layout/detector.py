@@ -17,7 +17,7 @@ log = get_logger("detector")
 
 
 class Detector(StatefulThread):
-    """The state has status ("starting", "waiting", "in zone", "error"), zone, instance and error."""
+    """The state has status ("starting", "waiting", "in zone", "error"), zone, instance, game_version and error."""
 
     def __init__(self, cfg: Config):
         super().__init__("detector", {"status": "starting", "zone": None, "instance": None})
@@ -71,4 +71,4 @@ class Detector(StatefulThread):
         log.info("entered %r (game log: %s level %s seed %s, %s)", event.zone, event.instance.code, event.level,
                  event.instance.seed, again)
         self.zone, self.instance = event.zone, event.instance
-        self._publish(zone=event.zone, instance=event.instance, status="in zone")
+        self._publish(zone=event.zone, instance=event.instance, game_version=event.game_version, status="in zone")

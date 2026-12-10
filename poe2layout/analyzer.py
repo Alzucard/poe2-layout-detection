@@ -55,6 +55,7 @@ class VisitRecord:
     zone: str
     instance: Instance
     came_from: str | None
+    game_version: str | None = None
     times: list[float] = field(default_factory=list)     # the time of each frame
     gaps: set[int] = field(default_factory=set)          # frames that come right after a gap (you were away)
 
@@ -77,7 +78,8 @@ def read_visit_file(path: Path) -> VisitRecord:
         head = {"zone": head["area"], "instance": head.get("entry"), "came_from": head.get("came_from")}
     if "zone" not in head or not head.get("instance"):
         raise ValueError(f"{path.name} has no visit header (zone and instance)")
-    record = VisitRecord(head["zone"], Instance.from_json(head["instance"]), head.get("came_from"))
+    record = VisitRecord(head["zone"], Instance.from_json(head["instance"]), head.get("came_from"),
+                         head.get("game_version"))
     for line in lines[1:]:
         if line.get("gap"):
             record.gaps.add(len(record.times))
@@ -144,6 +146,7 @@ class ZoneRun:
     zone: str
     instance: Instance
     came_from: str | None
+    game_version: str | None
     stitcher: Stitcher
     videos: set[str] = field(default_factory=set)        # names of the videos that went into this map
 
@@ -293,7 +296,8 @@ class Analyzer(StatefulThread):
                      name, zone, run.stitcher.frames)
             return run, True, False
         snapshots = self.cfg.snapshots_dir if self.cfg.debug_snapshots else None
-        run = ZoneRun(zone, instance, record.came_from, Stitcher(map_area=self.map_area, snapshot_dir=snapshots))
+        run = ZoneRun(zone, instance, record.came_from, record.game_version,
+                      Stitcher(map_area=self.map_area, snapshot_dir=snapshots))
         log.info("analyzing %s: %r, %d frames (%d saved runs so far)", name, zone, len(record.times),
                  self.library.count(zone))
         return run, False, alone
@@ -362,7 +366,7 @@ class Analyzer(StatefulThread):
             log.info("run in %r not saved: largest map piece has only %d frames", run.zone, st.frames)
             return
         saved = self.library.save(run.zone, st, run.instance, run.came_from, self.zones.exits(run.zone),
-                                  min_floor_frames=MIN_RUN_FRAMES)
+                                  min_floor_frames=MIN_RUN_FRAMES, game_version=run.game_version)
         if saved is None:
             return
         meta = saved.meta

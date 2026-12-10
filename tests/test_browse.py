@@ -26,7 +26,8 @@ def save_run(zone_dir, run_id, m):
     folder.mkdir(parents=True)
     cv2.imwrite(str(folder / "map.png"), cv2.cvtColor(m, cv2.COLOR_GRAY2BGR))
     write_json_atomic(folder / "meta.json", {"instance": run_id, "came_from": "Town", "frames": 30,
-                                             "screen": [1920, 1080], "labels": [], "other_floors": []})
+                                             "screen": [1920, 1080], "game_version": "0.5.5h", "labels": [],
+                                             "other_floors": []})
 
 
 @pytest.fixture
@@ -290,6 +291,7 @@ def test_window_shows_a_run(window, zone):
     window.tree.selection_set("Zone|A|r1")
     window.show_selected()
     assert "came from: Town" in window.facts.cget("text") and "screen: 1920x1080" in window.facts.cget("text")
+    assert "game version: 0.5.5h" in window.facts.cget("text")
     assert window.pictures["path.png"] is not None and window.pictures["floors.png"] is None
     assert window.tabs.tab(window.images["floors.png"], "state") == "hidden"
 

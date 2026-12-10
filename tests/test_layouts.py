@@ -154,23 +154,3 @@ def test_run_linking_two_groups_merges_into_oldest():
     runs = [("L", MapVariants(left)), ("R", MapVariants(right)), ("X", MapVariants(full))]
     out, _ = group_runs("Zone", runs, known)
     assert {g["layout"] for g in out.values()} == {"A"}
-
-
-def test_runs_of_other_screen_sizes_are_not_compared(maps):
-    runs = [("r1", maps["r1"]), ("r3", maps["r3"]), ("r4", maps["r4"])]
-    screens = {"r1": (2560, 1440), "r3": (1920, 1080)}               # r4 was saved before we recorded sizes
-    out, _ = group_runs("Zone", runs, {}, screens=screens)
-    assert out["r1"]["layout"] != out["r3"]["layout"]
-    assert out["r4"]["layout"] == out["r1"]["layout"]
-
-
-def test_run_without_size_joins_groups_of_one_size_only(maps):
-    # r4 (no size) is layout A, and r1 and r3 were filmed at other sizes, so they're B and C. A new run without a size
-    # fits all three. It may link A to one sized group, but never to both, since that would mix 1440p and 1080p maps.
-    known = {"r4": {"layout": "A", "orientation": "id", "mirrored": False},
-             "r1": {"layout": "B", "orientation": "id", "mirrored": False},
-             "r3": {"layout": "C", "orientation": "id", "mirrored": False}}
-    runs = [("r4", maps["r4"]), ("r1", maps["r1"]), ("r3", maps["r3"]), ("r5", maps["r1"])]
-    out, _ = group_runs("Zone", runs, known, screens={"r1": (2560, 1440), "r3": (1920, 1080)})
-    assert out["r5"]["layout"] == out["r4"]["layout"] == out["r1"]["layout"] == "A"
-    assert out["r3"]["layout"] == "C"

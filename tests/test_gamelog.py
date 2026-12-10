@@ -25,6 +25,20 @@ def test_first_poll_reports_only_the_current_zone(tmp_path):
     assert log.poll() == []
 
 
+def test_zone_changes_carry_the_game_version(tmp_path):
+    """The game writes its version when it starts, and every zone change after that carries it."""
+    p = tmp_path / "Client.txt"
+    p.write_text(lines("[HTTP2] User agent: PoE poe2_production/tags/0.5.5h Windows x64")
+                 + enter("G1_2", 5, "Clearfell"), encoding="utf-8")
+    log = GameLog(p)
+    assert log.poll() == [ZoneEvent("Clearfell", Instance("G1_2", 5), 10, "0.5.5h")]
+    with open(p, "a", encoding="utf-8") as f:
+        f.write(lines("#Someone: [HTTP2] User agent: PoE poe2_production/tags/9.9.9 Windows x64"))   # chat
+        f.write(enter("G1_3", 8, "Mud Burrow", 4))
+        f.write(lines("[SCENE] Set Source [(unknown)]"))
+    assert log.poll() == [ZoneEvent("Mud Burrow", Instance("G1_3", 8), 4, "0.5.5h"), ZoneEvent(None, None, None)]
+
+
 def test_new_lines_and_special_scenes(tmp_path):
     p = tmp_path / "Client.txt"
     p.write_text("", encoding="utf-8")

@@ -5,9 +5,9 @@ import cv2
 import numpy as np
 import pytest
 
-from conftest import frame_at, make_world
+from conftest import frame_at, make_map, make_world
 from poe2layout import __version__
-from poe2layout.files import read_json
+from poe2layout.files import imwrite, read_json, write_json_atomic
 from poe2layout.library import META_VERSION, RunLibrary
 from poe2layout.render import map_picture, render_run_images
 from poe2layout.stitcher import Stitcher
@@ -228,3 +228,25 @@ def test_count_changes_no_folders(world, tmp_path):
     half.mkdir()
     (half / "meta.json").write_text("{}", encoding="utf-8")
     assert lib.count("Clearfell") == 1 and half.exists()
+
+
+def saved_map(zone_dir: Path, name: str, img: np.ndarray, screen: list | None):
+    folder = zone_dir / name
+    folder.mkdir(parents=True)
+    imwrite(folder / "map.png", cv2.cvtColor(img, cv2.COLOR_GRAY2BGR))
+    write_json_atomic(folder / "meta.json", {"instance": name} | ({"screen": screen} if screen else {}))
+
+
+def test_runs_of_other_screen_sizes_are_grouped(tmp_path):
+    # the same map filmed at 1080p is 3/4 the size of the 1440p one; a run without a size counts as 1440p
+    a, b = make_map(1, 1000, 700), make_map(2, 1000, 700)
+    small = cv2.resize(a, None, fx=0.75, fy=0.75, interpolation=cv2.INTER_AREA)
+    zone_dir = tmp_path / "runs" / "Zone"
+    saved_map(zone_dir, "r1", a, [2560, 1440])
+    saved_map(zone_dir, "r2", ((small > 60) * 255).astype(np.uint8), [1920, 1080])
+    saved_map(zone_dir, "r3", a, [3440, 1440])              # ultrawide: only the height counts
+    saved_map(zone_dir, "r4", a, None)                      # saved before we recorded sizes
+    saved_map(zone_dir, "r5", b, [1920, 1080])
+    out = RunLibrary(tmp_path / "runs").layouts("Zone")
+    assert out["r1"]["layout"] == out["r2"]["layout"] == out["r3"]["layout"] == out["r4"]["layout"]
+    assert out["r5"]["layout"] != out["r1"]["layout"]

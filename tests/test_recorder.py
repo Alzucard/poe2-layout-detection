@@ -34,7 +34,7 @@ def film(r, n=2):
 
 
 def test_visit_file_roundtrip(tmp_path):
-    v = ZoneVideo(tmp_path, "HFYU", 2.0, "Clearfell", Instance("G1_2", 1), "Clearfell Encampment")
+    v = ZoneVideo(tmp_path, "HFYU", 2.0, "Clearfell", Instance("G1_2", 1), "Clearfell Encampment", "0.5.5h")
     v.write(FRAME, 1.0)
     v.gap()
     v.write(FRAME, 5.0)
@@ -43,6 +43,7 @@ def test_visit_file_roundtrip(tmp_path):
     assert path.suffix == ".avi" and path.exists()
     rec = read_visit_file(path.with_suffix(".jsonl"))
     assert (rec.zone, rec.instance, rec.came_from) == ("Clearfell", Instance("G1_2", 1), "Clearfell Encampment")
+    assert rec.game_version == "0.5.5h"
     assert rec.times == [1.0, 5.0] and rec.gaps == {1}
 
 
@@ -96,6 +97,13 @@ def test_town_pauses_and_same_instance_continues(recorder):
     lines = first.visit_file.read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[-1]) == {"gap": True}
     assert json.loads(lines[0])["came_from"] is None
+
+
+def test_visit_file_has_the_game_version(recorder):
+    r, _ = recorder
+    r.set_zone(*A, "0.5.5h")
+    r._follow()
+    assert json.loads(r.video.visit_file.read_text(encoding="utf-8").splitlines()[0])["game_version"] == "0.5.5h"
 
 
 def test_new_instance_finishes_video(recorder):

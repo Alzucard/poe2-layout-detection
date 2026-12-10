@@ -145,6 +145,7 @@ def run_facts(meta: dict, entry: dict) -> str:
     screen = "x".join(map(str, meta["screen"])) if meta.get("screen") else "unknown"
     floors = 1 + len(meta.get("other_floors", []))
     return (f"came from: {meta.get('came_from') or 'unknown'}\nframes: {meta.get('frames')}\nscreen: {screen}\n"
+            f"game version: {meta.get('game_version') or 'unknown'}\n"
             f"labels: {len(meta.get('labels', []))}\nfloors: {floors}\nturned: {turn}"
             + ("\nplaced by hand" if entry.get("manual") else ""))
 

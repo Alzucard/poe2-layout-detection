@@ -53,7 +53,7 @@ class ZoneVideo:
     """One visit being filmed: the video file and its visit file (.jsonl)."""
 
     def __init__(self, folder: Path, codec: str, fps: float, zone: str, instance: Instance,
-                 came_from: str | None):
+                 came_from: str | None, game_version: str | None = None):
         folder.mkdir(parents=True, exist_ok=True)
         self.visit: Visit = (zone, instance)
         stem = base = f"{time.strftime('%Y%m%d_%H%M%S')}_{safe_name(zone)}"
@@ -68,8 +68,8 @@ class ZoneVideo:
         self._writer: cv2.VideoWriter | None = None
         self._size: tuple[int, int] | None = None
         self._lines = open(self.visit_file, "w", encoding="utf-8")   # noqa: SIM115 - open for the whole visit, closed by close()
-        self._write_line({"zone": zone, "instance": instance.to_json(),
-                          "came_from": came_from, "started": time.time()})
+        self._write_line({"zone": zone, "instance": instance.to_json(), "came_from": came_from,
+                          "game_version": game_version, "started": time.time()})
 
     def _write_line(self, record: dict) -> None:
         self._lines.write(json.dumps(record) + "\n")
@@ -128,6 +128,7 @@ class ZoneRecorder(StatefulThread):
         self.min_free_gb = cfg.recorder.min_free_gb
         self.video: ZoneVideo | None = None
         self._requested: Visit = (None, None)     # set_zone writes it from the other thread, under the state lock
+        self._game_version: str | None = None     # set_zone writes it the same way
         self._wanted = not cfg.recorder.manual    # set_recording writes it the same way
         self._on = self._wanted                   # whether we film zones right now (follows _wanted, see _follow)
         self._off_text = f"press {cfg.hotkeys.record} to film"
@@ -142,9 +143,10 @@ class ZoneRecorder(StatefulThread):
         self._window: GameWindowCheck | None = None     # made in run(), for the monitor the grabber films
 
     # ---- thread-safe API
-    def set_zone(self, zone: str | None, instance: Instance | None) -> None:
+    def set_zone(self, zone: str | None, instance: Instance | None, game_version: str | None = None) -> None:
         with self._state_lock:
             self._requested = (zone, instance)
+            self._game_version = game_version
 
     def set_recording(self, on: bool) -> None:
         """Start or stop filming (recorder.manual). Starting also ends a pause."""
@@ -224,8 +226,11 @@ class ZoneRecorder(StatefulThread):
 
     def _start(self) -> None:
         zone, instance = self._visit
+        with self._state_lock:
+            game_version = self._game_version
         try:
-            self.video = ZoneVideo(self.folder, self.codec, 1.0 / self.interval, zone, instance, self._came_from)
+            self.video = ZoneVideo(self.folder, self.codec, 1.0 / self.interval, zone, instance, self._came_from,
+                                   game_version)
         except Exception:
             # we try again next round (the error is shown in the meantime), from the same entrance
             self._visit, self._last_zone = (None, None), self._came_from

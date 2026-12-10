@@ -13,14 +13,18 @@ from .zones import Instance
 _LINE_START = r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \d+ [0-9a-f]+ \[\w+ Client \d+\] "
 _GENERATING_RE = re.compile(_LINE_START + r'Generating level (\d+) area "([^"]+)" with seed (\d+)')
 _SCENE_RE = re.compile(_LINE_START + r"\[SCENE\] Set Source \[(.+)\]\s*$")
+# written when the game starts: "[HTTP2] User agent: PoE poe2_production/tags/0.5.5h Windows x64"
+_VERSION_RE = re.compile(_LINE_START + r"\[HTTP2\] User agent: PoE \S*/tags/(\S+)")
 
 
 @dataclass(frozen=True)
 class ZoneEvent:
-    """You entered `zone`. None means you're back at the login or character select and in no zone."""
+    """You entered `zone`. None means you're back at the login or character select and in no zone. game_version is
+    the game's version (like "0.5.5h"), None when the log didn't say."""
     zone: str | None
     instance: Instance | None
     level: int | None
+    game_version: str | None = None
 
 
 def find_client_log(configured: str = "") -> Path | None:
@@ -59,6 +63,7 @@ class GameLog:
         self._pos = max(0, path.stat().st_size - tail_bytes)
         self._partial = b""                     # an unfinished last line, completed by the next read
         self._generating: tuple[int, str, int] | None = None    # (level, zone code, seed) waiting for its name
+        self._game_version: str | None = None
         self._first = True
 
     def poll(self) -> list[ZoneEvent]:
@@ -87,6 +92,10 @@ class GameLog:
         return events
 
     def _parse(self, line: str) -> ZoneEvent | None:
+        m = _VERSION_RE.search(line)
+        if m:
+            self._game_version = m.group(1)
+            return None
         m = _GENERATING_RE.search(line)
         if m:
             self._generating = (int(m.group(1)), m.group(2), int(m.group(3)))
@@ -102,4 +111,4 @@ class GameLog:
             return None                         # e.g. "Set Source [Act 1]" (the world map) has no Generating line
         level, code, seed = self._generating
         self._generating = None
-        return ZoneEvent(name, Instance(code, seed), level)
+        return ZoneEvent(name, Instance(code, seed), level, self._game_version)

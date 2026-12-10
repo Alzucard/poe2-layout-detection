@@ -208,8 +208,9 @@ zone's runs from scratch the next time a run of it is analysed, and forgets thos
 | `zone`, `instance`, `zone_code`, `seed` | which zone and instance |
 | `analyzer` | the program version that made the run, so runs of an older analysis can be found and redone (missing in runs saved before 1.2.0) |
 | `came_from` | the zone you were in before |
+| `game_version` | the game's version when you played the run (like `0.5.5h`), from the game log; null when the log didn't say (missing in runs saved before 1.3.0) |
 | `scale`, `frames` | map pixels per screen pixel, frames placed on the map |
-| `screen` | `[width, height]` of the filmed screen; runs of different sizes are never grouped together (missing in runs saved before it was recorded: compared with all) |
+| `screen` | `[width, height]` of the filmed screen; to compare runs filmed at different sizes, each map is scaled to the size it has on a 1440 px high screen (the Tab map grows with the screen's height; a wider screen only shows more of it). Missing in runs saved before it was recorded: those count as 1440 px high |
 | `first_point` | where the map began (a few seconds after you came in) |
 | `entrance` | where you came in (the gate or Waypoint label near the first point) |
 | `labels` | every label read: `text`, `x`, `y`, `hits` (times read), `looks` (reads that had its spot on screen) |

@@ -38,12 +38,13 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
 
 class Hotkey(threading.Thread):
     """Sets `pressed` when the hotkey is pressed, wherever you are. `name` is its key under "hotkeys" in the
-    config, used in the log."""
+    config, used in the log. `error` says why the hotkey doesn't work (None while it does)."""
 
     def __init__(self, spec: str, name: str):
         super().__init__(daemon=True, name=f"hotkey-{name}")
         self.spec, self.what = spec, name
         self.pressed = threading.Event()
+        self.error: str | None = None
         self._id = next(_ids)
         self._thread_id: int | None = None
 
@@ -52,10 +53,12 @@ class Hotkey(threading.Thread):
         try:
             mods, vk = parse_hotkey(self.spec)
         except ValueError as e:
-            log.warning("hotkeys.%s: %s", self.what, e)
+            self.error = f"hotkeys.{self.what}: {e}"
+            log.warning("%s", self.error)
             return
         if not user32.RegisterHotKey(None, self._id, mods, vk):
-            log.warning("could not register the %s hotkey %s (used by another program?)", self.what, self.spec)
+            self.error = f"the {self.what} hotkey {self.spec} doesn't work: another program uses it"
+            log.warning("%s - pick another one in the settings", self.error)
             return
         msg = wt.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:

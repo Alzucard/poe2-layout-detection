@@ -203,21 +203,14 @@ def layout_order(name: str) -> tuple[int, str]:
     return len(name), name
 
 
-def _same_screen(a: tuple | None, b: tuple | None) -> bool:
-    """An unknown size (None) fits any size."""
-    return a is None or b is None or tuple(a) == tuple(b)
-
-
 def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                thresholds: LayoutThresholds = DEFAULT_THRESHOLDS,
-               screens: dict[str, tuple[int, int]] | None = None,
                notes: list[str] | None = None, orientations: str = "any") -> tuple[dict[str, dict], bool]:
     """Sort runs [(instance id, maps)] into layouts. `known` is the previous result (layouts.json): runs found there
     keep their group, so each new run is only compared against the others once. A run that fits several groups joins
     them together (two runs that explored different halves get linked by a third one that saw both).
 
-    screens: {instance id: screen size}. Runs filmed at different sizes are never compared. A run without a size
-    (saved before we recorded it) is compared with all of them.
+    The maps must have one scale: library.load_run brings runs filmed at other screen sizes to one.
 
     A run with "manual": true was placed by hand in the run browser. Its layout is never joined to another one here
     (a new run that fits it still joins it), so a run split out by hand stays apart.
@@ -230,34 +223,24 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
     ids = {n for n, _ in runs}
     maps = dict(runs)
     allowed = ORIENTATIONS[orientations]
-    screens = screens or {}
     groups = {n: g["layout"] for n, g in known.items()
               if n in ids and isinstance(g, dict) and g.get("orientation") in TRANSFORMS}
     orient = {n: known[n]["orientation"] for n in groups}
     manual = {n for n in groups if known[n].get("manual")}
     pinned = {groups[n] for n in manual}        # these layouts keep their letter, since they never merge
-    gscreen: dict[str, tuple] = {}              # group -> screen size (a group never mixes sizes; None means unknown)
-    for m, g in groups.items():
-        if m in screens:
-            gscreen.setdefault(g, tuple(screens[m]))
     changed = len(groups) != len(known)
     for n, variants in runs:
         if n in groups:
             continue
         hits: dict[str, str] = {}               # group -> orientation of this run against that group
         for m, g in list(groups.items()):
-            if g in hits or not _same_screen(screens.get(n), gscreen.get(g)):
+            if g in hits:
                 continue
             ag, shape, tf = run_fit(variants, maps[m], allowed)
             if thresholds.same_layout(ag, shape):
                 hits[g] = transform_then(tf, orient[m])
         if hits:
             keep = min(hits, key=layout_order)  # merge every group this run links to into the oldest one
-            # ...of one screen size. A run without a size can fit groups of different sizes, so it only joins those of
-            # keep's size, or else its own, or else the size of the oldest group with a size that it fits
-            size = gscreen.get(keep) or screens.get(n) or next(
-                (gscreen[g] for g in sorted(hits, key=layout_order) if g in gscreen), None)
-            hits = {g: tf for g, tf in hits.items() if _same_screen(gscreen.get(g), size)}
             for g, tf in hits.items():
                 if g == keep or g in pinned or keep in pinned:
                     continue
@@ -265,13 +248,9 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                 d = transform_then(transform_inverse(tf), hits[keep])
                 for m in [m for m, mg in groups.items() if mg == g]:
                     groups[m], orient[m] = keep, transform_then(orient[m], d)
-                gscreen.pop(g, None)
             groups[n], orient[n] = keep, hits[keep]
         else:
             groups[n], orient[n] = next(layout_names(set(groups.values()))), "id"
-            size = screens.get(n)
-        if size:
-            gscreen[groups[n]] = tuple(size)
         changed = True
         turn = f", {orient[n]}{' (mirrored)' if is_mirrored(orient[n]) else ''}" if orient[n] != "id" else ""
         note = f"run {n} of {zone!r} is layout {groups[n]}{'' if hits else ' (new layout)'}{turn}"

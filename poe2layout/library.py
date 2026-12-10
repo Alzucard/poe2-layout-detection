@@ -32,6 +32,7 @@ log = get_logger("library")
 META_VERSION = 2
 MIN_MAP_PIXELS = 2000          # we don't save a map with fewer stable pixels than this
 MAX_SAVED_PATH_POINTS = 300    # meta.json keeps a thinned route (path.png is drawn from the full one)
+COMPARE_HEIGHT = 1440        # maps are compared at the size they have on a screen this high (see compare_size)
 NEW, OLD = ".new", ".old"      # a run gets written into <id>.new and then swapped in (the earlier one becomes <id>.old)
 LAYOUTS = "layouts.json"
 
@@ -46,7 +47,7 @@ class SavedRun:
     folder: Path
     id: str                    # instance id
     meta: dict
-    maps: MapVariants          # the map, cleaned the same way for every run so they compare alike
+    maps: MapVariants          # the map, cleaned and sized the same way for every run so they compare alike
 
 
 @dataclass
@@ -97,9 +98,20 @@ def load_run(folder: Path) -> SavedRun | None:
     except (OSError, ValueError) as e:
         log.warning("saved run %s skipped: meta.json unreadable (%s)", folder, e)
         return None
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    return SavedRun(folder, meta.get("instance") or folder.name, meta,
-                    MapVariants(denoise_map(gray, path=meta.get("path"))))
+    gray = denoise_map(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), path=meta.get("path"))
+    return SavedRun(folder, meta.get("instance") or folder.name, meta, MapVariants(compare_size(gray, meta)))
+
+
+def compare_size(m: np.ndarray, meta: dict) -> np.ndarray:
+    """The map at the size it would have on a COMPARE_HEIGHT screen, so runs filmed at different sizes compare alike.
+    The Tab map grows with the screen's height (a wider screen only shows more of it). A run without a size was
+    filmed before we recorded it and counts as COMPARE_HEIGHT."""
+    h = (meta.get("screen") or (0, COMPARE_HEIGHT))[1]
+    if h == COMPARE_HEIGHT:
+        return m
+    k = COMPARE_HEIGHT / h
+    m = cv2.resize(m, None, fx=k, fy=k, interpolation=cv2.INTER_LINEAR)
+    return ((m > 127) * 255).astype(np.uint8)
 
 
 class RunLibrary:
@@ -148,7 +160,8 @@ class RunLibrary:
 
     # ---- saving
     def save(self, zone: str, stitcher: Stitcher, instance: Instance, came_from: str | None,
-             exits: set[str] = frozenset(), min_floor_frames: int = 1) -> SaveResult | None:
+             exits: set[str] = frozenset(), min_floor_frames: int = 1,
+             game_version: str | None = None) -> SaveResult | None:
         """Save the stitcher's map as the run of this instance. If the same instance is saved again, its run gets
         overwritten when the new map is bigger. exits: zone_keys of the zone's gates (used to find the entrance).
 
@@ -178,7 +191,7 @@ class RunLibrary:
             log.info("run in %r not saved: %s already holds a bigger map of this instance (%d vs %d px)",
                      zone, folder.name, old_px, map_px)
             return None
-        meta = self._meta(zone, stitcher, instance, came_from, exits, floors)
+        meta = self._meta(zone, stitcher, instance, came_from, exits, floors, game_version)
         self._write_swapped(folder, floors, meta)
         if old is not None:
             self._forget_layout(zone, run_id)     # the bigger map gets sorted in from scratch, not by its old grouping
@@ -190,7 +203,7 @@ class RunLibrary:
 
     @staticmethod
     def _meta(zone: str, stitcher: Stitcher, instance: Instance, came_from: str | None, exits: set[str],
-              floors: list) -> dict:
+              floors: list, game_version: str | None) -> dict:
         """The run's meta.json."""
         first = floors[0]
         floor_labels = without_screen_fixed([f.labels for f in floors])
@@ -204,6 +217,7 @@ class RunLibrary:
         return {
             "version": META_VERSION,
             "analyzer": __version__,              # the program version that made the run, to find runs worth redoing
+            "game_version": game_version,         # the game's version when you played it, from the game log
             "zone": zone,
             "instance": instance.id,
             "zone_code": instance.code,
@@ -345,6 +359,5 @@ class RunLibrary:
 
     def _group(self, zone: str, known: dict, notes: list[str]) -> tuple[dict[str, dict], bool]:
         runs = [r for r in self.runs(zone) if r.folder.is_dir()]   # the run browser may have moved one to the trash
-        screens = {r.id: tuple(r.meta["screen"]) for r in runs if r.meta.get("screen")}
         orientations = self.zones.orientations(zone) if self.zones else "any"
-        return group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, screens, notes, orientations)
+        return group_runs(zone, [(r.id, r.maps) for r in runs], known, self.thresholds, notes, orientations)

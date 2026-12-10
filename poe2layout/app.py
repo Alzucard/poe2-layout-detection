@@ -88,7 +88,7 @@ def capture(cfg: Config, window: Window | None = None, overlay: Overlay | None =
         nonlocal last_line, last_events, last_t
         ds = detector.get_state()
         # the game log's instance (zone code + seed) lets a portal trip back continue the same map
-        recorder.set_zone(ds.get("zone"), ds.get("instance"))
+        recorder.set_zone(ds.get("zone"), ds.get("instance"), ds.get("game_version"))
         if was_pressed(record):
             recorder.toggle_recording()
         if was_pressed(pause):
@@ -96,7 +96,9 @@ def capture(cfg: Config, window: Window | None = None, overlay: Overlay | None =
         rs = recorder.get_state()
         if overlay:
             overlay.show(rs)
-        line, events = status_line(ds, rs, analyzer.get_state()), status_events(ds, rs)
+        broken = tuple(key.error for key in hotkeys if key and key.error)     # e.g. taken by another program
+        line = " | ".join((status_line(ds, rs, analyzer.get_state()), *broken))
+        events = (*status_events(ds, rs), broken)
         now = time.time()
         if line != last_line and (events != last_events or now - last_t >= STATUS_EVERY):
             status.info(line)
