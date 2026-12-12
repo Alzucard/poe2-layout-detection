@@ -15,7 +15,7 @@
     },
     {
       "name": "Clearfell Encampment",
-      "id": "G1_Town",
+      "id": "G1_town",
       "act": 1,
       "connections": [
         "The Riverbank",
@@ -82,6 +82,15 @@
           "name": "Tree of Souls"
         }
       ]
+    },
+    {
+      "name": "Root Hollow",
+      "id": "G1_10",
+      "act": 1,
+      "connections": [
+        "The Grelwood"
+      ],
+      "points_of_interest": []
     },
     {
       "name": "The Red Vale",
@@ -271,7 +280,8 @@
       "id": "G2_1",
       "act": 2,
       "connections": [
-        "The Ardura Caravan"
+        "The Ardura Caravan",
+        "Clearfell Encampment"
       ],
       "points_of_interest": [
         {
@@ -284,7 +294,7 @@
     },
     {
       "name": "The Ardura Caravan",
-      "id": "G2_Town",
+      "id": "G2_town",
       "act": 2,
       "connections": [
         "Vastiri Outskirts",
@@ -295,9 +305,19 @@
         "Valley of the Titans",
         "Deshar",
         "Mawdun Quarry",
-        "The Dreadnought",
+        "The Dreadnought's Wake",
         "Trial of the Sekhemas",
-        "Sandswept Marsh (Act 3 entry)"
+        "Sandswept Marsh (Act 3 entry)",
+        "Dreadnought"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Trial of the Sekhemas",
+      "id": "G2_13",
+      "act": 2,
+      "connections": [
+        "The Ardura Caravan"
       ],
       "points_of_interest": []
     },
@@ -542,12 +562,12 @@
       ]
     },
     {
-      "name": "The Dreadnought",
-      "id": "G2_12_1",
+      "name": "The Dreadnought's Wake",
+      "id": "G2_11",
       "act": 2,
       "connections": [
         "The Ardura Caravan",
-        "Dreadnought Vanguard"
+        "Dreadnought"
       ],
       "points_of_interest": [
         {
@@ -556,12 +576,13 @@
       ]
     },
     {
-      "name": "Dreadnought Vanguard",
-      "id": "G2_12_2",
+      "name": "Dreadnought",
+      "id": "G2_12",
       "act": 2,
       "connections": [
-        "The Dreadnought",
-        "Sandswept Marsh"
+        "The Dreadnought's Wake",
+        "Sandswept Marsh",
+        "The Ardura Caravan"
       ],
       "points_of_interest": [
         {
@@ -596,7 +617,7 @@
     },
     {
       "name": "Ziggurat Encampment",
-      "id": "G3_Town",
+      "id": "G3_town",
       "act": 3,
       "connections": [
         "Sandswept Marsh",
@@ -707,7 +728,8 @@
       "act": 3,
       "connections": [
         "Infested Barrens",
-        "Jiquani's Machinarium"
+        "Jiquani's Machinarium",
+        "The Temple of Chaos"
       ],
       "points_of_interest": [
         {
@@ -723,10 +745,20 @@
     },
     {
       "name": "The Trial of Chaos",
-      "id": "G3_10_Trial",
+      "id": "G3_10",
       "act": 3,
       "connections": [
         "The Temple of Chaos"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Temple of Chaos",
+      "id": "G3_10_Airlock",
+      "act": 3,
+      "connections": [
+        "Chimeral Wetlands",
+        "The Trial of Chaos"
       ],
       "points_of_interest": []
     },
@@ -909,17 +941,480 @@
           "name": "The Testing Pit"
         }
       ]
+    },
+    {
+      "name": "Library of Kamasa",
+      "id": "G3_15",
+      "act": 3,
+      "connections": [],
+      "points_of_interest": []
     }
   ],
   "Act4": [
+    {
+      "name": "Kingsmarch",
+      "id": "G4_town",
+      "act": 4,
+      "connections": [
+        "Ziggurat Encampment",
+        "Isle of Kin",
+        "Kedge Bay",
+        "Whakapanu Island",
+        "Eye of Hinekora",
+        "Abandoned Prison",
+        "Shrike Island",
+        "Arastas",
+        "Isle of Decay",
+        "Ngakanu",
+        "Plunder's Point",
+        "Brinerot Cove"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Isle of Kin",
+      "id": "G4_1_1",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Volcanic Warrens"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Volcanic Warrens",
+      "id": "G4_1_2",
+      "act": 4,
+      "connections": [
+        "Isle of Kin"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Kedge Bay",
+      "id": "G4_2_1",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Journey's End"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Journey's End",
+      "id": "G4_2_2",
+      "act": 4,
+      "connections": [
+        "Kedge Bay"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Whakapanu Island",
+      "id": "G4_3_1",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Singing Caverns"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Singing Caverns",
+      "id": "G4_3_2",
+      "act": 4,
+      "connections": [
+        "Whakapanu Island"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Eye of Hinekora",
+      "id": "G4_4_1",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Halls of the Dead"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Halls of the Dead",
+      "id": "G4_4_2",
+      "act": 4,
+      "connections": [
+        "Eye of Hinekora",
+        "Trial of the Ancestors"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Trial of the Ancestors",
+      "id": "G4_4_3",
+      "act": 4,
+      "connections": [
+        "Halls of the Dead"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Abandoned Prison",
+      "id": "G4_5_1",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Solitary Confinement"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Solitary Confinement",
+      "id": "G4_5_2",
+      "act": 4,
+      "connections": [
+        "Abandoned Prison"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Shrike Island",
+      "id": "G4_7",
+      "act": 4,
+      "connections": [
+        "Kingsmarch"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Arastas",
+      "id": "G4_8a",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "The Excavation"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Isle of Decay",
+      "id": "G4_9_",
+      "act": 4,
+      "connections": [
+        "Kingsmarch"
+      ],
+      "points_of_interest": []
+    },
     {
       "name": "The Excavation",
       "id": "G4_10",
       "act": 4,
       "orientations": "upright",
       "connections": [
-        "Kingsmarch"
+        "Kingsmarch",
+        "Arastas"
       ]
+    },
+    {
+      "name": "Ngakanu",
+      "id": "G4_11_1a",
+      "act": 4,
+      "connections": [
+        "Kingsmarch",
+        "Heart of the Tribe"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Heart of the Tribe",
+      "id": "G4_11_2",
+      "act": 4,
+      "connections": [
+        "Ngakanu"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Plunder's Point",
+      "id": "G4_13",
+      "act": 4,
+      "connections": [
+        "Kingsmarch"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Brinerot Cove",
+      "id": "G4_14",
+      "act": 4,
+      "connections": [
+        "Kingsmarch"
+      ],
+      "points_of_interest": []
+    }
+  ],
+  "Act5": [
+    {
+      "name": "Oriath Harbour",
+      "id": "G5_1",
+      "act": 5,
+      "connections": [
+        "Kingsmarch",
+        "The Hideaway"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Hideaway",
+      "id": "G5_town",
+      "act": 5,
+      "connections": [
+        "Oriath Harbour",
+        "Slums of Theopolis"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Slums of Theopolis",
+      "id": "G5_2",
+      "act": 5,
+      "connections": [
+        "The Hideaway",
+        "The Cisterns"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Cisterns",
+      "id": "G5_3_1",
+      "act": 5,
+      "connections": [
+        "Slums of Theopolis",
+        "Plaza of Patrons"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Den of Pleasure",
+      "id": "G5_4",
+      "act": 5,
+      "connections": [
+        "Fallen Estates",
+        "The Undercroft"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Plaza of Patrons",
+      "id": "G5_5",
+      "act": 5,
+      "connections": [
+        "The Cisterns",
+        "The Grand Arena",
+        "Eternal Pantheon"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Grand Arena",
+      "id": "G5_6",
+      "act": 5,
+      "connections": [
+        "Plaza of Patrons"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Eternal Pantheon",
+      "id": "G5_7",
+      "act": 5,
+      "connections": [
+        "Plaza of Patrons",
+        "The Hallowed Tombs"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Hallowed Tombs",
+      "id": "G5_8_1",
+      "act": 5,
+      "connections": [
+        "Eternal Pantheon",
+        "Gardens of Cecilia",
+        "Blighted Crypt"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Blighted Crypt",
+      "id": "G5_8_2",
+      "act": 5,
+      "connections": [
+        "The Hallowed Tombs"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Gardens of Cecilia",
+      "id": "G5_9",
+      "act": 5,
+      "connections": [
+        "The Hallowed Tombs",
+        "Fallen Estates"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Fallen Estates",
+      "id": "G5_10",
+      "act": 5,
+      "connections": [
+        "Gardens of Cecilia",
+        "Estate of the High Templar",
+        "Den of Pleasure"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Estate of the High Templar",
+      "id": "G5_11",
+      "act": 5,
+      "connections": [
+        "Fallen Estates",
+        "The Undercroft"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Undercroft",
+      "id": "G5_12",
+      "act": 5,
+      "connections": [
+        "Estate of the High Templar",
+        "Cradle of the Nine",
+        "Den of Pleasure"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Cradle of the Nine",
+      "id": "G5_13",
+      "act": 5,
+      "connections": [
+        "The Undercroft",
+        "The Procession Hall"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "The Procession Hall",
+      "id": "G5_14",
+      "act": 5,
+      "connections": [
+        "Cradle of the Nine",
+        "Noble Terraces"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Noble Terraces",
+      "id": "G5_15",
+      "act": 5,
+      "connections": [
+        "The Procession Hall",
+        "Square of the Saviour"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Square of the Saviour",
+      "id": "G5_16",
+      "act": 5,
+      "connections": [
+        "Noble Terraces"
+      ],
+      "points_of_interest": []
+    }
+  ],
+  "Act6": [
+    {
+      "name": "All That Remains",
+      "id": "G6_town",
+      "act": 6,
+      "connections": [
+        "Square of the Saviour",
+        "Corrupted Expanse"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Corrupted Expanse",
+      "id": "G6_1",
+      "act": 6,
+      "connections": [
+        "All That Remains",
+        "Asala's Dream",
+        "Doryani's Dream",
+        "Tavakai's Dream",
+        "Oriana's Dream"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Asala's Dream",
+      "id": "G6_2",
+      "act": 6,
+      "connections": [
+        "Corrupted Expanse"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Doryani's Dream",
+      "id": "G6_3",
+      "act": 6,
+      "connections": [
+        "Corrupted Expanse"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Tavakai's Dream",
+      "id": "G6_4",
+      "act": 6,
+      "connections": [
+        "Corrupted Expanse"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Oriana's Dream",
+      "id": "G6_5",
+      "act": 6,
+      "connections": [
+        "Corrupted Expanse",
+        "Domain of the Beast"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Domain of the Beast",
+      "id": "G6_6_1",
+      "act": 6,
+      "connections": [
+        "Oriana's Dream",
+        "Nexus of Nightmare"
+      ],
+      "points_of_interest": []
+    },
+    {
+      "name": "Nexus of Nightmare",
+      "id": "G6_6_2",
+      "act": 6,
+      "connections": [
+        "Domain of the Beast",
+        "The Ziggurat Refuge"
+      ],
+      "points_of_interest": []
     }
   ]
 }

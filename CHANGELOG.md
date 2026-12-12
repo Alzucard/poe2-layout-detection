@@ -12,7 +12,10 @@ next release (see "Releases" in the README).
   of another layout can no longer join it there, and those zones are compared faster. Runs saved earlier keep their
   layouts. To regroup a zone, delete its `layouts.json`: this also forgets the runs you merged or split in the run
   browser.
-- The Excavation (Act 4) is now in `data/zones.json`.
+- `data/zones.json` follows the game's 1.0 zone data (from exiledata.dev): all of Acts 4, 5 and 6 are in it, plus
+  Root Hollow, Trial of the Sekhemas, The Temple of Chaos and Library of Kamasa, and gates the game lists that were
+  missing. The Dreadnought and Dreadnought Vanguard are now The Dreadnought's Wake and Dreadnought, as in 1.0. The
+  towns of Acts 5 and 6 and The Ziggurat Refuge count as towns.
 - Each run's `meta.json` has the game's version (`game_version`, like `0.5.5h`), read from the game log, and the
   run browser shows it.
 - A hotkey that doesn't work, because another program uses it or the setting can't be read, now shows in the status

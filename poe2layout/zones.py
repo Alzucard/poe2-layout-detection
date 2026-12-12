@@ -16,7 +16,8 @@ from .logs import get_logger
 
 log = get_logger("zones")
 
-TOWN_NAMES = {"clearfell encampment", "ardura caravan", "ziggurat encampment", "kingsmarch"}
+TOWN_NAMES = {"clearfell encampment", "ardura caravan", "ziggurat encampment", "kingsmarch", "hideaway",
+              "all that remains", "ziggurat refuge"}
 
 
 def normalize(s: str) -> str:

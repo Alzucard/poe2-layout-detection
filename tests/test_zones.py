@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from poe2layout.config import ZONES_PATH
 from poe2layout.files import read_json
 from poe2layout.zones import Instance, ZoneData, is_town, normalize, suggested_additions, zone_key
 
@@ -132,6 +133,13 @@ def test_shipped_orientations_are_valid(caplog):
     assert "orientations" not in caplog.text          # a typo there would only log a warning
     assert z.orientations("The Excavation") == z.orientations("The Molten Vault") == "upright"
     assert z.orientations("Jungle Ruins") == "turns" and z.orientations("Deshar") == "any"
+
+
+def test_shipped_towns_are_towns_by_name():
+    # coverage only has the name to leave towns out
+    for zones in read_json(ZONES_PATH).values():
+        for z in zones:
+            assert is_town(z["name"]) == z["id"].lower().endswith("_town"), z["name"]
 
 
 def test_missing_or_corrupt_files(tmp_path):
