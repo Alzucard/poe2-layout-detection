@@ -21,6 +21,11 @@ FIXED_LABELS = ("Checkpoint", "Waypoint")
 # small map labels get enlarged for OCR; 1.5x is about 40% faster than 2x and on 9 runs it confirmed 71 labels instead
 # of 72
 OCR_UPSCALE = 1.5
+# Tab map labels are small. The same names also show up in big letters: on the name plate at the gate, checkpoint or
+# waypoint itself, on the banner at the top when you enter a place, and in the quest tracker. Those aren't placed by the
+# Tab map, so they'd land in a wrong spot. Measured at 1440p: 6 px per letter on the map (99% under 9), 12 or more
+# elsewhere.
+LABEL_MAX_LETTER = 9.5 / 1440      # widest letters (box width per letter) we take, as a fraction of the screen height
 
 LABEL_MIN_HITS = 2         # how often a label has to be read before it counts
 LABEL_MIN_SHARE = 0.25     # ...and in at least this share of the reads that had its spot on screen
@@ -85,6 +90,8 @@ class LabelReader:
         vocab = self.vocabulary(zone, came_from)
         out = []
         for box in self.ocr.read_boxes(img, upscale=OCR_UPSCALE):
+            if box.w > LABEL_MAX_LETTER * h * len(box.text):
+                continue
             name = vocab_match(box.text, vocab)
             if name:
                 out.append((name, box.x, box.y + y0, box.w, box.h))

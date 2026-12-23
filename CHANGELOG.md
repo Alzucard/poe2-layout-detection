@@ -10,8 +10,7 @@ next release (see "Releases" in the README).
   Clearfell, The Manor Ramparts, Ogham Manor, The Halani Gates, The Drowned City, The Molten Vault, Apex of Filth,
   Temple of Kopec, Utzaal and The Excavation stay upright, and Jungle Ruins turns but doesn't mirror. A mirror image
   of another layout can no longer join it there, and those zones are compared faster. Runs saved earlier keep their
-  layouts. To regroup a zone, delete its `layouts.json`: this also forgets the runs you merged or split in the run
-  browser.
+  layouts. To regroup a zone, use **Regroup zone** in the run browser.
 - `data/zones.json` follows the game's 1.0 zone data (from exiledata.dev): all of Acts 4, 5 and 6 are in it, plus
   Root Hollow, Trial of the Sekhemas, The Temple of Chaos and Library of Kamasa, and gates the game lists that were
   missing. The Dreadnought and Dreadnought Vanguard are now The Dreadnought's Wake and Dreadnought, as in 1.0. The
@@ -22,7 +21,39 @@ next release (see "Releases" in the README).
   line and the `gui` window, not only in the log.
 - Runs filmed at different screen sizes (like 1080p and 1440p) are grouped together: their maps are scaled to one
   size before they're compared. Before, they were never compared. Runs saved earlier keep their layouts until you
-  regroup the zone (delete its `layouts.json`).
+  regroup the zone (**Regroup zone** in the run browser).
+- Saved maps no longer have scraps around them (speckle, dashes and smears outside the outer wall). Only the biggest
+  part of the map, parts next to your route and what these enclose are kept. Runs saved earlier are compared without
+  their scraps too, but their pictures stay as they are.
+- Labels no longer turn up in wrong spots, often outside the map. Names in big letters (name plates at the gates,
+  checkpoints and waypoints themselves, and the banner when you enter a place) were read as map labels. Runs saved
+  earlier keep theirs.
+- Grouping expects more overlap from runs whose walls agree only partly (0.82 instead of 0.7), because maps without
+  scraps overlap better. Different layouts of Freythorn stay apart, and runs of The Grelwood that scraps kept apart
+  can join.
+- The run browser shows both maps on top of each other before it merges two layouts: blue and orange for walls only
+  one of them has, white for walls both have.
+- **Move run** in the run browser moves a single run into another layout of its zone.
+- **Regroup zone** in the run browser sorts a zone's runs again by the rules of this version. It shows what would
+  change before anything is written, keeps the letters of layouts that stay the same, and leaves runs placed by hand
+  alone. Before, you had to delete `layouts.json`, which forgot those too.
+- After a merge, a move or a split in the run browser, all runs of the layouts you changed count as placed by hand.
+  Before, a split only marked the run you took out, so the runs it was told apart from could join it again.
+- Pressing the record hotkey twice quickly, to film the zone you went into, always ends the first recording and
+  starts a new one. Before, both presses could come between two filmed frames, and the first recording went on.
+- After a video couldn't be written, stopping and starting the recording tries again. Before, that zone stayed
+  "video cannot be written" until the next start.
+- Merging two layouts in the run browser only tries the turns the zone can show, like the automatic grouping.
+- A new run that fits several layouts, one of them merged or split by hand, joins the one it fits best. Before, it
+  joined the one with the earliest letter, so it could end up in a layout you had split another run out of.
+- `data/zones.json`: The Ardura Caravan has no gate to Sandswept Marsh (talking to Asala teleports you to its
+  Waypoint).
+- An unusable entry in a `layouts.json` changed by hand no longer stops the run browser and the coverage: its run
+  counts as not sorted yet.
+- A hotkey with two keys, like `ctrl+a+b`, stops the program with a message. Before, only the last key counted.
+- The run browser's list has a scrollbar, and a run you split out is shown in its new layout.
+- The settings in the `gui` window scroll when they are higher than the screen (1080p at 150% scaling), so Save
+  stays on it.
 
 ## 1.2.0 - 2026-12-09
 

@@ -53,14 +53,6 @@ def status_events(detector: dict, recorder: dict) -> tuple:
             recorder.get("filming"), recorder.get("result"), recorder.get("error"))
 
 
-def was_pressed(key: Hotkey | None) -> bool:
-    """True once for each press of the hotkey."""
-    if key is None or not key.pressed.is_set():
-        return False
-    key.pressed.clear()
-    return True
-
-
 def capture(cfg: Config, window: Window | None = None, overlay: Overlay | None = None) -> None:
     """Film zone visits until Ctrl+C or the quit hotkey. The videos still waiting get analyzed before we exit.
     The window's buttons (when `gui` is on) press the same hotkeys, and the overlay shows the recording icon (it's
@@ -89,9 +81,9 @@ def capture(cfg: Config, window: Window | None = None, overlay: Overlay | None =
         ds = detector.get_state()
         # the game log's instance (zone code + seed) lets a portal trip back continue the same map
         recorder.set_zone(ds.get("zone"), ds.get("instance"), ds.get("game_version"))
-        if was_pressed(record):
+        for _ in range(record.pressed.take() if record else 0):
             recorder.toggle_recording()
-        if was_pressed(pause):
+        for _ in range(pause.pressed.take()):
             recorder.toggle_pause()
         rs = recorder.get_state()
         if overlay:

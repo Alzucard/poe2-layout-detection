@@ -8,6 +8,7 @@ TRANSFORMS holds the world's 8 mirrors and rotations as they look on screen.
 """
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -47,10 +48,11 @@ class LayoutThresholds:
     overlap by at least `same_min_shape`. Zones built from shared pieces score 0.65-0.85 on a single common room or
     town alone (Excavation 0.66 / 0.20, Deshar's town up to 0.85 / 0.10). The second is when their footprints overlap
     by at least `same_shape` with an outline agreement of at least `shape_floor`. That covers zones that shuffle the
-    obstacles inside one outer shape (Clearfell 0.79 / 0.49; different Lightless layouts reach 0.62 at most)."""
+    obstacles inside one outer shape. On maps without scraps (see outline.finished_map), such runs overlap by 0.87-0.95
+    (Jungle Ruins, The Grelwood) and different layouts by 0.79 at most (Deshar, Freythorn)."""
     same: float = 0.65
     same_min_shape: float = 0.5
-    same_shape: float = 0.7
+    same_shape: float = 0.82
     shape_floor: float = 0.4
 
     def same_layout(self, agreement: float, shape: float) -> bool:
@@ -212,8 +214,9 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
 
     The maps must have one scale: library.load_run brings runs filmed at other screen sizes to one.
 
-    A run with "manual": true was placed by hand in the run browser. Its layout is never joined to another one here
-    (a new run that fits it still joins it), so a run split out by hand stays apart.
+    A run with "manual": true was placed by hand in the run browser. Its layout is never joined to another one here,
+    so a run split out by hand stays apart. A new run that fits such a layout and others joins the one it fits best:
+    the highest outline agreement with any of its runs, then the highest shape overlap, then the oldest.
 
     notes: when given, the line about each new run goes there instead of into the log (see RunLibrary.layouts).
 
@@ -233,14 +236,18 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
         if n in groups:
             continue
         hits: dict[str, str] = {}               # group -> orientation of this run against that group
+        fits: dict[str, tuple[float, float]] = {}   # group -> (agreement, shape) of the run in it that gave the hit
         for m, g in list(groups.items()):
-            if g in hits:
+            if g in hits and not pinned:        # one hit is enough, unless we need each group's best one
                 continue
             ag, shape, tf = run_fit(variants, maps[m], allowed)
-            if thresholds.same_layout(ag, shape):
-                hits[g] = transform_then(tf, orient[m])
+            if thresholds.same_layout(ag, shape) and (g not in fits or (ag, shape) > fits[g]):
+                hits[g], fits[g] = transform_then(tf, orient[m]), (ag, shape)
         if hits:
-            keep = min(hits, key=layout_order)  # merge every group this run links to into the oldest one
+            # join the pinned group if that's the best fit; else merge every other group this run links to into the
+            # oldest one
+            best = max(sorted(hits, key=layout_order), key=fits.get)
+            keep = best if best in pinned else min(hits.keys() - pinned, key=layout_order)
             for g, tf in hits.items():
                 if g == keep or g in pinned or keep in pinned:
                     continue
@@ -262,3 +269,31 @@ def group_runs(zone: str, runs: list[tuple[str, MapVariants]], known: dict,
                **({"manual": True} if n in manual else {})} for n in sorted(groups)}
     changed |= any(known.get(n) != g for n, g in out.items())
     return out, changed
+
+
+def with_old_letters(new: dict[str, dict], old: dict[str, dict]) -> dict[str, dict]:
+    """The result `new` of sorting the runs again, written like `old` where they say the same, so that only real
+    changes differ: a layout takes the old letter most of its runs had, and its turns are counted from the same run
+    as before. A letter whose runs all went elsewhere isn't given to another layout. Layouts with runs placed by hand
+    keep the letter and turns they have in `new`."""
+    by_hand = {g["layout"] for g in new.values() if g.get("manual")}
+    letters = {name: name for name in by_hand}                      # new letter -> letter to write
+    shared = Counter((g["layout"], old[n]["layout"]) for n, g in new.items() if n in old)
+    for (name, was), _ in sorted(shared.items(), key=lambda kv: (-kv[1], *map(layout_order, reversed(kv[0])))):
+        if name not in letters and was not in letters.values():
+            letters[name] = was
+    taken = {*letters.values(), *(g["layout"] for g in old.values())}
+    for name in sorted({g["layout"] for g in new.values()} - letters.keys(), key=layout_order):
+        letters[name] = next(layout_names(taken))
+        taken.add(letters[name])
+    turns = {}                                                      # new letter -> turn onto the old reference
+    for name in letters.keys() - by_hand:
+        back = Counter(transform_then(transform_inverse(g["orientation"]), old[n]["orientation"])
+                       for n, g in new.items()
+                       if g["layout"] == name and n in old and old[n]["layout"] == letters[name])
+        turns[name] = back.most_common(1)[0][0] if back else "id"
+    out = {}
+    for n, g in new.items():
+        turn = transform_then(g["orientation"], turns.get(g["layout"], "id"))
+        out[n] = {**g, "layout": letters[g["layout"]], "orientation": turn, "mirrored": is_mirrored(turn)}
+    return out

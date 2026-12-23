@@ -130,6 +130,7 @@ class ZoneRecorder(StatefulThread):
         self._requested: Visit = (None, None)     # set_zone writes it from the other thread, under the state lock
         self._game_version: str | None = None     # set_zone writes it the same way
         self._wanted = not cfg.recorder.manual    # set_recording writes it the same way
+        self._stop_wanted = False                 # stopped since the last _follow; set_recording writes it the same way
         self._on = self._wanted                   # whether we film zones right now (follows _wanted, see _follow)
         self._off_text = f"press {cfg.hotkeys.record} to film"
         self._hold_wanted = False                 # toggle_pause writes it the same way
@@ -154,6 +155,8 @@ class ZoneRecorder(StatefulThread):
             self._wanted = on
             if on:
                 self._hold_wanted = False
+            else:
+                self._stop_wanted = True
 
     def toggle_recording(self) -> None:
         """Start filming, or stop it (the record hotkey)."""
@@ -207,16 +210,21 @@ class ZoneRecorder(StatefulThread):
         """Catch up with what set_zone, set_recording and toggle_pause asked for."""
         with self._state_lock:
             requested, wanted, hold = self._requested, self._wanted, self._hold_wanted
+            stop, self._stop_wanted = self._stop_wanted, False
         if hold != self._held:
             self._held = hold
             log.info("filming paused" if hold else "filming goes on")
-        if wanted != self._on:
-            self._on = wanted
-            if not wanted and self.video is not None:
+        if stop and self._on:                          # also when it was started again since the last frame
+            self._on = False
+            if self._broken_visit is not None:
+                self._broken_visit = None              # the next recording tries to write its video again
+                self._publish(error=None)
+            if self.video is not None:
                 log.info("recording stopped")
                 self._finish()
-            elif wanted:
-                log.info("recording started")
+        if wanted and not self._on:
+            self._on = True
+            log.info("recording started")
         self._publish(paused=self._held and self._on)    # with recording off, nothing is paused
         if requested != self._visit:
             self._change_visit(requested)

@@ -67,15 +67,23 @@ zones, their layouts and their runs. A selected run shows its labels, path, map 
 
 - **Merge 2 layouts**: select two layouts of one zone (Ctrl+click) and move the runs of the later one into the
   earlier one. How they are turned against each other comes from comparing the first run of each. Before anything
-  is written you see how well they fit and which turn was found, and a second question when the maps don't look
-  like one layout (then the turn may be wrong too).
+  is written you see both maps on top of each other (blue: the layout's run, orange: the other one, white: walls
+  both have), how well they fit and which turn was found. A red line warns you when the maps don't look like one
+  layout (then the turn may be wrong too).
+- **Move run**: select a run and another layout of its zone (Ctrl+click) and move just that run there. You see both
+  maps first, like for a merge.
 - **Split run out**: the selected run gets a new layout of its own.
+- **Regroup zone**: sorts all runs of the selected zone again by the rules of this version, for example after an
+  update changed them. Comparing the maps can take minutes; you see how far it is, and then what would change before
+  anything is written. Layouts keep their letters where they stay the same, and runs placed by hand aren't touched.
 - **Delete run**: moves the run's folder to `trash/<Zone>/` in `data_dir` (not in `runs/`, so it never gets
   shared with the runs), after asking. Empty that folder yourself.
 
 The browser is a program of its own, so it works whether a capture is running or not, and the capture never waits
-for it (the **Runs** button starts it the same way, and doesn't start a second one while it's open). Runs you merged or split keep their place: the automatic grouping never joins a layout holding
-such a run to another one, and a run saved again with a bigger map stays where you put it.
+for it (the **Runs** button starts it the same way, and doesn't start a second one while it's open). After a merge, a move or a
+split, all runs of the layouts you changed count as placed by hand and keep their place: the automatic grouping never
+joins a layout holding such a run to another one, and a run saved again with a bigger map stays where you put it. A
+new run that fits several layouts, one of them with such a run, joins the one it fits best.
 
 ## Settings
 
@@ -140,6 +148,8 @@ The log is written to `userdata/logs/capture.log` (5 MB, the last 5 kept). The s
    - **Labels** (`labels.py`): about once a second (video time) the map labels are read with Windows OCR and
      matched against the zone's names: Checkpoint, Waypoint, its gates and points of interest from
      `data/zones.json`, the gate of the zone you came from, and gates learned while you play (see below).
+     Only small text counts: the same names in big letters (name plates at the gates and checkpoints themselves,
+     the banner when you enter a place) aren't part of the Tab map.
      A label counts once it has been read at the same spot several times. Text that stays at one spot on the
      screen while you walk, in the quest tracker for example, gets left out. 
 4. **Saving** (`library.py`): the run is saved, sorted into a layout (`layouts.py`), and the video is deleted (or moved to
@@ -168,7 +178,7 @@ stays at the top. What an older version left in the project folder is moved ther
 
 ```
 runs/<Zone>/<instance id>/        e.g. runs/Clearfell/G1_2_1628456714
-    map.png          the stitched layout (white = walls/outline)
+    map.png          the stitched layout (white = walls/outline), without scraps outside the outer wall
     meta.json        see below
     path.png         the route drawn on the map, for looking at; gaps where it isn't known (teleports, frames
                      the map couldn't be placed for a few seconds)
@@ -198,8 +208,9 @@ to is kept only in `layouts.json`, because layouts can merge when a later run sh
 "G1_3_1608916677": {"layout": "A", "orientation": "flip_h", "mirrored": true}
 ```
 
-`"manual": true` marks a run you merged or split in the run browser. Deleting `layouts.json` regroups the
-zone's runs from scratch the next time a run of it is analysed, and forgets those merges and splits.
+`"manual": true` marks a run whose layout you changed in the run browser (merge, move or split). To sort a zone's
+runs again, use **Regroup zone** there. Deleting `layouts.json` does it too, the next time a run of the zone is
+analysed, but also forgets what you sorted by hand.
 
 `meta.json` (`"version": 2`):
 

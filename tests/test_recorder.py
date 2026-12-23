@@ -604,6 +604,52 @@ def test_toggle_recording_starts_and_stops(manual):
     assert r.video is None and len(done) == 1
 
 
+def test_record_pressed_twice_between_two_frames_starts_a_new_video(manual):
+    """The README's way to film the zone you went into: press record twice. Both presses can come between two frames."""
+    r, done = manual
+    r.set_zone(*A)
+    r.set_recording(True)
+    r._follow()
+    first = r.video
+    film(r)
+    r.set_zone(*A2)
+    r._follow()
+    r.toggle_recording()
+    r.toggle_recording()
+    r._follow()
+    assert done == [first.path] and r.video.visit == A2
+
+
+def test_starting_the_recording_again_retries_after_a_write_error(manual, monkeypatch):
+    r, _ = manual
+    monkeypatch.setattr(recorder_module, "Grabber", FakeGrabber)
+    monkeypatch.setattr(recorder_module, "GameWindowCheck", FakeWindow)
+    monkeypatch.setattr(recorder_module, "mss_rect", lambda monitor: (0, 0, 96, 64))
+    real_write, broken = ZoneVideo.write, [True]
+
+    def write(self, frame, t):
+        if broken[0]:
+            raise recorder_module.VideoWriteError("cannot write HFYU video")
+        return real_write(self, frame, t)
+
+    monkeypatch.setattr(ZoneVideo, "write", write)
+    r._disk_full = lambda: False
+    r.interval = 0.01
+    r.set_zone(*A)
+    r.set_recording(True)
+    r.start()
+    try:
+        wait_for(r, result="video cannot be written", error="cannot write HFYU video")
+        broken[0] = False                                        # e.g. the video drive is back
+        r.set_recording(False)
+        wait_for(r, result="press ctrl+alt+r to film", error=None)
+        r.set_recording(True)
+        wait_for(r, result="filming", filming=True, error=None)
+    finally:
+        r.stop()
+        r.join(timeout=5)
+
+
 def test_manual_recording_loop_says_how_to_start(manual, monkeypatch):
     r, done = manual
     monkeypatch.setattr(recorder_module, "Grabber", FakeGrabber)

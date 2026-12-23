@@ -11,7 +11,7 @@ import os
 import shutil
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cv2
@@ -20,9 +20,9 @@ import numpy as np
 from . import __version__
 from .files import imread, imwrite, read_json, safe_name, write_json_atomic
 from .labels import entrance_point, without_screen_fixed
-from .layouts import DEFAULT_THRESHOLDS, LayoutThresholds, MapVariants, group_runs
+from .layouts import DEFAULT_THRESHOLDS, TRANSFORMS, LayoutThresholds, MapVariants, group_runs
 from .logs import get_logger
-from .outline import denoise_map
+from .outline import finished_map
 from .render import render_floors, render_run_images
 from .stitcher import Stitcher
 from .zones import Instance, ZoneData
@@ -64,8 +64,13 @@ def saved_run_folders(zone_dir: Path) -> list[Path]:
 
 
 def read_layouts(zone_dir: Path) -> dict:
-    """The zone's layouts.json ({} when there's none yet). Raises ValueError if it's corrupt."""
-    return read_json(zone_dir / LAYOUTS, default={})
+    """The zone's layouts.json ({} when there's none yet). Raises ValueError if it's corrupt. An entry without a usable
+    layout and orientation (changed by hand, say) is left out, so its run counts as not sorted yet."""
+    known = read_json(zone_dir / LAYOUTS, default={})
+    if not isinstance(known, dict):
+        raise ValueError(f"{LAYOUTS}: expected an object")
+    return {n: g for n, g in known.items() if isinstance(g, dict) and isinstance(g.get("layout"), str)
+            and g.get("orientation") in tuple(TRANSFORMS)}
 
 
 @contextmanager
@@ -85,8 +90,8 @@ def layouts_lock(zone_dir: Path):
         os.close(fd)
 
 
-def load_run(folder: Path) -> SavedRun | None:
-    """A saved run with its map cleaned the same way for every run (the run browser compares maps like this too)."""
+def _read_run(folder: Path) -> tuple[np.ndarray, dict] | None:
+    """A saved run's cleaned map (older versions saved scraps too) and its meta.json. None if it can't be read."""
     if not (folder / "meta.json").exists():
         return None
     img = imread(folder / "map.png")
@@ -98,7 +103,15 @@ def load_run(folder: Path) -> SavedRun | None:
     except (OSError, ValueError) as e:
         log.warning("saved run %s skipped: meta.json unreadable (%s)", folder, e)
         return None
-    gray = denoise_map(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), path=meta.get("path"))
+    return finished_map(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), meta.get("path")), meta
+
+
+def load_run(folder: Path) -> SavedRun | None:
+    """A saved run with its map cleaned the same way for every run (the run browser compares maps like this too)."""
+    read = _read_run(folder)
+    if read is None:
+        return None
+    gray, meta = read
     return SavedRun(folder, meta.get("instance") or folder.name, meta, MapVariants(compare_size(gray, meta)))
 
 
@@ -168,7 +181,7 @@ class RunLibrary:
         A zone with several floors (Temple of Kopec) gets one map per floor with at least min_floor_frames frames.
         map.png is the first floor (where you came in), the others are map_floor2.png and so on in the order you
         reached them, and floors.png shows them stacked with the first at the bottom."""
-        floors = stitcher.floors(min_floor_frames)
+        floors = [replace(f, image=finished_map(f.image, f.path)) for f in stitcher.floors(min_floor_frames)]
         first = floors[0] if floors else None
         m = first.image if first else np.zeros((0, 0), np.uint8)
         map_px = int((m > 0).sum())
@@ -183,8 +196,8 @@ class RunLibrary:
         folder = self._run_folder(zone, run_id)
         if folder.with_name(folder.name + OLD).exists():   # not removed, a file in it is open (an image viewer, say)
             raise PermissionError(f"{folder.name}{OLD} could not be removed - run not saved")
-        old = imread(folder / "map.png")                     # None when there's no earlier run
-        old_px = int((old > 0).any(axis=2).sum()) if old is not None else 0
+        old = _read_run(folder)                              # None when there's no (readable) earlier run
+        old_px = int((old[0] > 0).sum()) if old else 0
         if old_px > map_px:
             # the same instance was filmed again (e.g. the capture was restarted inside the zone), so keep the bigger
             # map

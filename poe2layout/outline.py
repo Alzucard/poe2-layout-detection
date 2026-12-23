@@ -40,6 +40,10 @@ PANEL_BANDS = ((0.08, 0.33), (0.33, 0.58), (0.58, 0.83))   # a tooltip can hide 
 PANEL_STEP = 30
 PANEL_SCORE = 0.85
 
+# Cleaning a finished map (map px, see finished_map). On 62 saved maps the scraps began 43 px from the route.
+ON_ROUTE = 30              # a part this close to your route is real
+WALL_GAP = 61              # the outer wall still encloses what's inside with gaps up to about this wide
+
 _area_masks: dict[tuple[int, int, MapArea], np.ndarray] = {}
 
 
@@ -246,3 +250,21 @@ def denoise_map(m: np.ndarray, join: int = 15, frac: float = 0.1, path=None, nea
         keep = touched & (px >= min_px)
     keep[0] = False
     return np.where(keep[lab], m, 0).astype(np.uint8)
+
+
+def finished_map(m: np.ndarray, path) -> np.ndarray:
+    """denoise_map for a map that's done, which also drops the scraps next to it. You walk inside the outline, so real
+    parts are the biggest one, those next to your route, and what these enclose (pillars, islands), while speckle
+    collects outside the outer wall. Only for finished maps: early on, the wall across from you is neither, and after
+    a minute of play this would drop up to 18% of the real walls."""
+    m = denoise_map(m, path=path)
+    if path is None or not len(path) or not m.any():
+        return m
+    body = cv2.bitwise_or(denoise_map(m, frac=1.0), denoise_map(m, path=path, near=ON_ROUTE))
+    # close the gaps in the outline, then fill it (with a border, so the growing doesn't run into the edge)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (WALL_GAP, WALL_GAP))
+    pad = WALL_GAP
+    grown = cv2.dilate(cv2.copyMakeBorder(body, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0), k)
+    outer, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    inside = cv2.erode(cv2.drawContours(grown, outer, -1, 255, cv2.FILLED), k)[pad:-pad, pad:-pad]
+    return cv2.bitwise_and(m, inside)

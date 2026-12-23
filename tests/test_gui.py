@@ -496,3 +496,32 @@ def test_runs_button_says_when_the_run_browser_cannot_start(open_window, monkeyp
     window.runs_button.invoke()
     text = str(window.result.cget("text"))
     assert text.startswith("Could not start the run browser") and "python.exe not found" in text
+
+
+def show_off_screen(window: Window) -> None:
+    """A hidden window has no size to scroll in, so show it where nobody sees it."""
+    window.root.geometry("+-5000+-5000")
+    window.root.deiconify()
+    window.root.update()
+
+
+def test_settings_scroll_when_the_screen_is_too_low(open_window, monkeypatch):
+    """At 150% scaling the settings are higher than a 1080p screen: Save has to stay on it."""
+    monkeypatch.setattr(tk.Misc, "winfo_screenheight", lambda self: 600)
+    window = open_window()
+    show_off_screen(window)
+    assert window.root.winfo_reqheight() < 600
+    assert window.settings_scroll.winfo_manager()                      # shown
+    top = window.settings_view.yview()[0]
+    window.root.event_generate("<MouseWheel>", delta=-120)
+    assert window.settings_view.yview()[0] > top
+
+
+def test_settings_do_not_scroll_when_they_fit(open_window, monkeypatch):
+    monkeypatch.setattr(tk.Misc, "winfo_screenheight", lambda self: 5000)
+    window = open_window()
+    show_off_screen(window)
+    assert not window.settings_scroll.winfo_manager()
+    assert window.settings_view.winfo_reqheight() >= window.settings.winfo_reqheight()
+    window.root.event_generate("<MouseWheel>", delta=-120)
+    assert window.settings_view.yview()[0] == 0.0

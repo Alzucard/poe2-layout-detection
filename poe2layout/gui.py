@@ -82,6 +82,7 @@ FOLDERS = ("data_dir", "runs_dir", "recorder.video_dir")
 PATHS = (*FOLDERS, "client_log")
 TOS_WARNING = ("Filming every zone without a key press might be against the Path of Exile 2 Terms of Service.\n"
                "Keep 'recorder.manual' on to film only after pressing the record hotkey.")
+SCREEN_SHARE = 0.88    # the window gets at most this much of the screen's height; the rest is title bar and taskbar
 STEP_MS = 200          # how often the capture loop goes round while the folder picker holds it up
 
 
@@ -184,29 +185,42 @@ class Window:
                                   "their grouping into layouts. The capture goes on meanwhile.")
         ttk.Separator(frame).grid(row=2, column=0, columnspan=3, sticky="ew", pady=10)
 
+        # the settings scroll when they are higher than the screen has room for (e.g. 1080p at 150% scaling)
+        self.settings_view = tk.Canvas(frame, highlightthickness=0)
+        self.settings_view.grid(row=3, column=0, columnspan=3, sticky="nsew")
+        frame.rowconfigure(3, weight=1)
+        root.rowconfigure(0, weight=1)
+        self.settings_scroll = ttk.Scrollbar(frame, command=self.settings_view.yview)
+        self.settings_view.configure(yscrollcommand=self.settings_scroll.set)
+        self.settings = ttk.Frame(self.settings_view)
+        self.settings.columnconfigure(1, weight=1)
+        inner = self.settings_view.create_window(0, 0, window=self.settings, anchor="nw")
+        self.settings_view.bind("<Configure>", lambda e: self.settings_view.itemconfigure(inner, width=e.width))
+        root.bind("<MouseWheel>", self._scroll_settings)
+
         self.rows: dict[str, tuple[type, tk.Variable]] = {}
         self.shown: dict[str, object] = {}     # the values as config.json has them: Save writes only the others
         self.widgets: dict[str, ttk.Widget] = {}
         self.browse_buttons: dict[str, ttk.Button] = {}
-        self.warning = ttk.Label(frame, text=TOS_WARNING, foreground="red")
-        r = 3
+        self.warning = ttk.Label(self.settings, text=TOS_WARNING, foreground="red")
+        r = 0
         for key, hint, value in plain_settings(cfg):
-            label = ttk.Label(frame, text=key)
+            label = ttk.Label(self.settings, text=key)
             label.grid(row=r, column=0, sticky="w", padx=(0, 10), pady=2)
             if hint is bool:
                 var = tk.BooleanVar(value=value)
-                widget = ttk.Checkbutton(frame, variable=var)
+                widget = ttk.Checkbutton(self.settings, variable=var)
                 widget.grid(row=r, column=1, sticky="w")
             else:
                 var = tk.StringVar(value=str(value))
                 if key in CHOICES:
-                    widget = ttk.Combobox(frame, textvariable=var, values=CHOICES[key], state="readonly")
+                    widget = ttk.Combobox(self.settings, textvariable=var, values=CHOICES[key], state="readonly")
                     widget.grid(row=r, column=1, sticky="w")
                 else:
-                    widget = ttk.Entry(frame, textvariable=var, width=50)
+                    widget = ttk.Entry(self.settings, textvariable=var, width=50)
                     widget.grid(row=r, column=1, sticky="ew")
                 if key in FOLDERS:
-                    button = ttk.Button(frame, text="...", width=3, command=lambda var=var: self._browse(var))
+                    button = ttk.Button(self.settings, text="...", width=3, command=lambda var=var: self._browse(var))
                     button.grid(row=r, column=2, padx=(4, 0))
                     Tooltip(button, "Pick the folder. The capture goes on meanwhile, but Quit waits until you "
                                     "close the picker.")
@@ -223,11 +237,29 @@ class Window:
 
         # the result of Save is shown here, not in a dialog: a dialog would hold up the capture until it's closed
         self.result = ttk.Label(frame)
-        self.result.grid(row=r, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.result.grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
         self.save_button = ttk.Button(frame, text="Save", command=self.save)
-        self.save_button.grid(row=r, column=2, sticky="e", pady=(10, 0))
+        self.save_button.grid(row=4, column=2, sticky="e", pady=(10, 0))
         Tooltip(self.save_button, "Checks the settings and writes the ones you changed to config.json. "
                                   "They are used from the next start on.")
+        self.settings.bind("<Configure>", lambda e: self._fit_settings())   # the warning comes and goes
+        self._fit_settings()
+
+    def _fit_settings(self) -> None:
+        """Show all settings when the screen is high enough, otherwise as many as fit, with a scrollbar."""
+        self.root.update_idletasks()
+        width, height = self.settings.winfo_reqwidth(), self.settings.winfo_reqheight()
+        others = self.root.winfo_reqheight() - self.settings_view.winfo_reqheight()
+        room = max(100, int(self.root.winfo_screenheight() * SCREEN_SHARE) - others)
+        self.settings_view.configure(width=width, height=min(height, room), scrollregion=(0, 0, width, height))
+        if height > room:
+            self.settings_scroll.grid(row=3, column=3, sticky="ns")
+        else:
+            self.settings_scroll.grid_remove()
+
+    def _scroll_settings(self, event) -> None:
+        if self.settings_scroll.winfo_manager():       # only when the scrollbar is shown
+            self.settings_view.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
     def connect(self, quit_key, record_key, pause_key, step) -> None:
         """Let the buttons press the hotkeys (Hotkey objects: their `pressed` gets set, like a key press does).

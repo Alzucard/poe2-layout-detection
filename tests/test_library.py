@@ -5,10 +5,10 @@ import cv2
 import numpy as np
 import pytest
 
-from conftest import frame_at, make_map, make_world
+from conftest import frame_at, make_map, make_world, outline_blue
 from poe2layout import __version__
 from poe2layout.files import imwrite, read_json, write_json_atomic
-from poe2layout.library import META_VERSION, RunLibrary
+from poe2layout.library import META_VERSION, RunLibrary, load_run
 from poe2layout.render import map_picture, render_run_images
 from poe2layout.stitcher import Stitcher
 from poe2layout.zones import Instance
@@ -83,6 +83,46 @@ def test_smaller_map_of_same_instance_is_not_saved(world, tmp_path):
     assert lib.save("Clearfell", stitched(world, 30), inst, None) is not None
     assert lib.save("Clearfell", stitched(world, 5), inst, None) is None
     assert lib.count("Clearfell") == 1
+
+
+def with_scrap(s: Stitcher, at: tuple[int, int]) -> Stitcher:
+    """Adds speckle to the map at this distance from where the route began, as if frames had shown it there."""
+    x, y = s.path[0][0] + at[0], s.path[0][1] + at[1]
+    for i in range(0, 80, 8):
+        for arr in s.hits, s.seen:
+            arr[y + i:y + i + 3, x:x + 70] = 5
+    return s
+
+
+def one_room() -> Stitcher:
+    """A map of one closed room, with the route in its middle."""
+    room = np.full((3000, 4000, 3), 12, np.uint8)
+    cv2.rectangle(room, (1700, 1350), (2300, 1650), outline_blue(), 3)
+    s = Stitcher(start_lines=1000)
+    for i in range(20):
+        s.add(frame_at(room, 1040 - 8 * i, 960))
+    return s
+
+
+def test_scraps_outside_the_map_are_not_saved(tmp_path):
+    clean = one_room().cropped_map()[0]
+    s = with_scrap(one_room(), (-20, 110))
+    assert (s.cropped_map()[0] > 0).sum() > (clean > 0).sum()       # stitching itself still keeps them
+    lib = RunLibrary(tmp_path / "runs")
+    res = lib.save("Clearfell", s, Instance("G1_2", 1), None)
+    saved = cv2.imread(str(res.folder / "map.png"), cv2.IMREAD_GRAYSCALE)
+    assert (saved > 0).sum() == (clean > 0).sum()
+
+
+def test_scraps_of_an_earlier_save_do_not_count_as_a_bigger_map(tmp_path):
+    lib = RunLibrary(tmp_path / "runs")
+    folder = lib.save("Clearfell", one_room(), Instance("G1_2", 1), None).folder
+    m = one_room()
+    dirty, _ = with_scrap(one_room(), (-20, 110)).cropped_map()     # what older versions saved
+    imwrite(folder / "map.png", dirty)
+    assert lib.save("Clearfell", m, Instance("G1_2", 1), None) is not None
+    imwrite(folder / "map.png", dirty)
+    assert (load_run(folder).maps.base.image > 0).sum() < (dirty > 0).sum()      # runs compare without them too
 
 
 def test_too_small_map_is_not_saved(tmp_path):

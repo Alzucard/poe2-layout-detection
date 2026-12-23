@@ -177,14 +177,25 @@ class FakeOcr:
 
 
 def test_read_keeps_known_names_in_screen_pixels(zones):
-    ocr = FakeOcr([TextBox("Waypont", 100, 50, 80, 20), TextBox("selling my stash for chaos", 900, 300, 200, 20)])
+    ocr = FakeOcr([TextBox("Waypont", 100, 50, 40, 12), TextBox("selling my stash for chaos", 900, 300, 200, 20)])
     frame = np.full((1000, 2000, 3), 255, np.uint8)
-    assert LabelReader(ocr, zones).read(frame, "The Grelwood") == [("Waypoint", 100, 110, 80, 20)]
+    assert LabelReader(ocr, zones).read(frame, "The Grelwood") == [("Waypoint", 100, 110, 40, 12)]
     ((img, upscale),) = ocr.calls
     assert upscale == OCR_UPSCALE and img.shape == (800, 2000, 3)        # rows 60..860 of the screen
     assert img[700, 100].max() == 0 and img[100, 1900].max() == 0          # chat and zone panel blanked out
     assert img[100, 100].min() == 255 and img[700, 1000].min() == 255
     assert frame.min() == 255                                              # the frame itself isn't touched
+
+
+@pytest.mark.parametrize("height", [1080, 1440, 2160])
+def test_read_skips_text_too_big_for_a_map_label(zones, height):
+    k = height / 1440                                    # sizes measured at 1440p
+    ocr = FakeOcr([TextBox("Checkpoint", 100, 200, 62 * k, 12 * k),       # on the Tab map
+                   TextBox("Checkpoint", 700, 200, 133 * k, 18 * k),      # name plate at the checkpoint itself
+                   TextBox("eckpoint", 900, 200, 106 * k, 18 * k),        # the same, partly hidden
+                   TextBox("Shrine", 1200, 60, 118 * k, 27 * k)])         # banner when you enter a place
+    frame = np.zeros((height, height * 16 // 9, 3), np.uint8)
+    assert [(name, x) for name, x, *_ in LabelReader(ocr, zones).read(frame, "The Grelwood")] == [("Checkpoint", 100)]
 
 
 def test_votes_to_json_has_all_labels_trusted_only_confirmed():

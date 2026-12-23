@@ -69,6 +69,14 @@ def test_broken_layouts_json_counts_the_runs_only(tmp_path):
     assert (c.runs, c.layouts, c.new_chance) == (3, 0, None)
 
 
+@pytest.mark.parametrize("contents", ['[]', '{"0": "A", "1": {}, "2": {"layout": "A"}}'])
+def test_unusable_layouts_json_counts_the_runs_only(tmp_path, contents):
+    folder = add_runs(tmp_path, "Deshar", "ABC")
+    (folder / "layouts.json").write_text(contents, encoding="utf-8")
+    c = zone_coverage("Deshar", folder)
+    assert (c.runs, c.layouts, c.new_chance) == (3, 0, None)
+
+
 def test_acts_in_order_without_towns_and_other_zones_last(tmp_path, zones_file):
     runs = tmp_path / "runs"
     add_runs(runs, "Grelwood", "A")              # found without "The"

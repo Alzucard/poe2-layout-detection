@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from conftest import make_f_map, make_map
+from poe2layout import layouts
 from poe2layout.layouts import (
     DEFAULT_THRESHOLDS,
     ORIENTATIONS,
@@ -19,6 +20,7 @@ from poe2layout.layouts import (
     transform_inverse,
     transform_map,
     transform_then,
+    with_old_letters,
 )
 
 
@@ -154,3 +156,79 @@ def test_run_linking_two_groups_merges_into_oldest():
     runs = [("L", MapVariants(left)), ("R", MapVariants(right)), ("X", MapVariants(full))]
     out, _ = group_runs("Zone", runs, known)
     assert {g["layout"] for g in out.values()} == {"A"}
+
+
+def entry(layout, orientation="id", **more):
+    return {"layout": layout, "orientation": orientation, "mirrored": is_mirrored(orientation), **more}
+
+
+def test_old_letters_stay_with_most_of_their_runs():
+    old = {"r1": entry("B"), "r2": entry("B"), "r3": entry("A"), "r4": entry("A"), "r5": entry("A")}
+    new = {"r1": entry("A"), "r2": entry("A"), "r3": entry("B"), "r4": entry("B"), "r5": entry("C"), "r6": entry("D")}
+    out = with_old_letters(new, old)
+    assert [out[n]["layout"] for n in ("r1", "r2", "r3", "r4", "r5", "r6")] == ["B", "B", "A", "A", "C", "D"]
+    # a letter whose runs all went elsewhere isn't given to another layout
+    out = with_old_letters({"r1": entry("A"), "r2": entry("A"), "r3": entry("B")},
+                           {"r1": entry("A"), "r2": entry("B")})
+    assert {n: g["layout"] for n, g in out.items()} == {"r1": "A", "r2": "A", "r3": "C"}
+
+
+def test_old_turns_stay_where_the_runs_still_fit_the_same_way():
+    # the same turns against each other, counted from another run: nothing changed
+    old = {"r1": entry("A", "rot90"), "r2": entry("A"), "r3": entry("A", "flip_h")}
+    back = transform_inverse("rot90")
+    new = {n: entry("A", transform_then(g["orientation"], back)) for n, g in old.items()}
+    assert new["r1"]["orientation"] == "id" and with_old_letters(new, old) == old
+    new["r3"] = entry("A", "rot180")                      # one run is turned another way now: only that one changes
+    out = with_old_letters(new, old)
+    assert out["r1"] == old["r1"] and out["r2"] == old["r2"] and out["r3"] != old["r3"]
+
+
+def test_layouts_placed_by_hand_keep_letter_and_turns():
+    old = {"r1": entry("B", "flip_h", manual=True), "r2": entry("A"), "r3": entry("A")}
+    new = {"r1": entry("B", "flip_h", manual=True), "r2": entry("B", "rot180"), "r3": entry("A")}
+    assert with_old_letters(new, old) == new
+
+
+def test_limits_tell_real_layouts_apart():
+    # scores of saved runs without scraps around their maps (Dec 2026)
+    same = DEFAULT_THRESHOLDS.same_layout
+    assert same(0.52, 0.91) and same(0.57, 0.89)                    # Jungle Ruins, one layout
+    assert same(0.86, 0.99) and same(0.73, 0.70)                    # Temple of Kopec, Deshar
+    assert not same(0.44, 0.77) and not same(0.43, 0.72)            # Freythorn, different layouts
+    assert not same(0.48, 0.73) and not same(0.83, 0.13)            # Jungle Ruins, Deshar
+
+
+def grouped(monkeypatch, known: dict[str, str], fits: dict[str, tuple], by_hand: str) -> dict[str, str]:
+    """{run: layout} after a new run "X" is sorted in. known: {run: its layout}; fits: {run: X's (agreement, shape)
+    against it}; by_hand: the layouts whose runs were placed by hand."""
+    monkeypatch.setattr(layouts, "run_fit", lambda a, b, orientations: (*fits[b], "id"))
+    entries = {n: {"layout": g, "orientation": "id", "mirrored": False, **({"manual": True} if g in by_hand else {})}
+               for n, g in known.items()}
+    out, _ = group_runs("Zone", [(n, n) for n in [*known, "X"]], entries)
+    return {n: g["layout"] for n, g in out.items()}
+
+
+def test_run_that_fits_layouts_sorted_by_hand_joins_the_best_match(monkeypatch):
+    known = {"r1": "A", "r2": "B"}
+    out = grouped(monkeypatch, known, {"r1": (0.7, 0.9), "r2": (0.9, 0.8)}, by_hand="AB")
+    assert out == {**known, "X": "B"}
+    out = grouped(monkeypatch, known, {"r1": (0.8, 0.8), "r2": (0.8, 0.8)}, by_hand="AB")
+    assert out == {**known, "X": "A"}                     # equally good: the oldest
+    # only one of them was sorted by hand
+    out = grouped(monkeypatch, known, {"r1": (0.7, 0.9), "r2": (0.9, 0.8)}, by_hand="B")
+    assert out == {**known, "X": "B"}
+
+
+def test_best_match_counts_every_run_of_a_layout(monkeypatch):
+    known = {"r1": "A", "r2": "B", "r3": "B"}             # B's first run fits worse than A's, its second one best
+    out = grouped(monkeypatch, known, {"r1": (0.8, 0.8), "r2": (0.7, 0.8), "r3": (0.95, 0.8)}, by_hand="AB")
+    assert out == {**known, "X": "B"}
+
+
+def test_layouts_not_sorted_by_hand_still_merge_next_to_one_that_is(monkeypatch):
+    known = {"r1": "A", "r2": "B", "r3": "C"}
+    fits = {"r1": (0.7, 0.8), "r2": (0.8, 0.8), "r3": (0.9, 0.8)}
+    assert grouped(monkeypatch, known, fits, by_hand="A") == {"r1": "A", "r2": "B", "r3": "B", "X": "B"}
+    assert grouped(monkeypatch, known, fits, by_hand="C") == {**known, "X": "C"}
+    assert grouped(monkeypatch, known, fits, by_hand="") == {n: "A" for n in [*known, "X"]}

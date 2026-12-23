@@ -25,7 +25,10 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
     for part in spec.lower().replace(" ", "").split("+"):
         if part in MODIFIERS:
             mods |= MODIFIERS[part]
-        elif len(part) == 1 and part.isascii() and part.isalnum():
+            continue
+        if vk is not None:
+            raise ValueError(f"hotkey {spec!r} has more than one key")
+        if len(part) == 1 and part.isascii() and part.isalnum():
             vk = ord(part.upper())
         elif part.startswith("f") and part[1:].isdigit() and 1 <= int(part[1:]) <= 24:
             vk = VK_F1 + int(part[1:]) - 1
@@ -36,6 +39,27 @@ def parse_hotkey(spec: str) -> tuple[int, int]:
     return mods, vk
 
 
+class Presses(threading.Event):
+    """An event that also counts how often it was set, so two quick presses don't pass for one."""
+
+    def __init__(self):
+        super().__init__()
+        self._count = 0
+        self._count_lock = threading.Lock()
+
+    def set(self) -> None:
+        with self._count_lock:
+            self._count += 1
+            super().set()
+
+    def take(self) -> int:
+        """How often it was set since the last take(). Clears it."""
+        with self._count_lock:
+            n, self._count = self._count, 0
+            self.clear()
+        return n
+
+
 class Hotkey(threading.Thread):
     """Sets `pressed` when the hotkey is pressed, wherever you are. `name` is its key under "hotkeys" in the
     config, used in the log. `error` says why the hotkey doesn't work (None while it does)."""
@@ -43,7 +67,7 @@ class Hotkey(threading.Thread):
     def __init__(self, spec: str, name: str):
         super().__init__(daemon=True, name=f"hotkey-{name}")
         self.spec, self.what = spec, name
-        self.pressed = threading.Event()
+        self.pressed = Presses()
         self.error: str | None = None
         self._id = next(_ids)
         self._thread_id: int | None = None

@@ -1,7 +1,6 @@
 """Zone detection from game log events, and the status line."""
 import os
 import sys
-import threading
 import time
 
 import pytest
@@ -12,7 +11,7 @@ from poe2layout.app import analysis_text, status_events, status_line
 from poe2layout.config import Config, RecorderConfig
 from poe2layout.detector import Detector
 from poe2layout.gamelog import ZoneEvent
-from poe2layout.hotkey import Hotkey
+from poe2layout.hotkey import Hotkey, Presses
 from poe2layout.winapi import GameWindowCheck, _exe_name, mss_rect, user32, window_monitor_rect
 from poe2layout.zones import Instance
 
@@ -399,7 +398,7 @@ class Idle:
 
     def __init__(self, *args, **kwargs):
         self.spec = args[0] if args and isinstance(args[0], str) else ""
-        self.pressed = threading.Event()
+        self.pressed = Presses()
         self.error = None
 
     def get_state(self):
@@ -446,6 +445,30 @@ def test_zone_and_game_version_go_to_the_recorder(idle_capture, monkeypatch, tmp
     monkeypatch.setattr(idle_capture, "ZoneRecorder", Recorder)
     idle_capture.capture(Config(data_dir=str(tmp_path)), FakeWindow())
     assert calls[0] == ("Clearfell", Instance("G1_2", 1), "0.5.5h")
+
+
+def test_two_presses_in_one_round_of_the_loop_both_count(idle_capture, monkeypatch, tmp_path):
+    toggled = []
+
+    class Recorder(Idle):
+        def toggle_recording(self):
+            toggled.append("record")
+
+        def toggle_pause(self):
+            toggled.append("pause")
+
+    class QuickPresses(FakeWindow):
+        def wait(self, seconds):
+            if not self.waits:                       # both come before the loop looks at the hotkeys again
+                for key in self.keys[1], self.keys[1], self.keys[2]:
+                    key.pressed.set()
+                self.waits.append("capturing")
+            else:
+                super().wait(seconds)
+
+    monkeypatch.setattr(idle_capture, "ZoneRecorder", Recorder)
+    idle_capture.capture(Config(data_dir=str(tmp_path)), QuickPresses())
+    assert toggled == ["record", "record", "pause"]
 
 
 def test_status_line_shows_a_hotkey_that_does_not_work(idle_capture, monkeypatch, tmp_path):
