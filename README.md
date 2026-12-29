@@ -4,7 +4,7 @@
 [![downloads](https://img.shields.io/github/downloads/Alzucard/poe2-layout-detection/total)](https://github.com/Alzucard/poe2-layout-detection/releases)
 [![game](https://img.shields.io/badge/game-Path%20of%20Exile%202-8b0000)](https://pathofexile2.com)
 [![python](https://img.shields.io/badge/python-3.14-blue)](https://www.python.org/downloads/)
-![platform](https://img.shields.io/badge/platform-Windows-blue)
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue)
 [![tests](https://github.com/Alzucard/poe2-layout-detection/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Alzucard/poe2-layout-detection/actions/workflows/tests.yml)
 [![ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![license](https://img.shields.io/github/license/Alzucard/poe2-layout-detection)](LICENSE)
@@ -26,8 +26,38 @@ run.bat coverage   show which zones need runs (see "Coverage" below)
 browse.bat         look through the saved runs and fix how they are grouped into layouts
 ```
 
-The first start creates `.venv` (Python 3.14) and installs `requirements.txt`; when `requirements.txt` changes,
-the next start installs it again. Play in **Windowed Fullscreen** and keep the **Tab map** open while you
+On macOS there are no `.bat` files; use the package directly (Python 3.14):
+
+```
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m poe2layout            # capture; also analyze, zones, coverage and browse, like on Windows
+```
+
+### macOS
+
+- The terminal (and Python) that starts the capture needs the **Screen Recording** permission (System Settings >
+  Privacy & Security > Screen Recording). As on Windows, the screen is only filmed while the game is the frontmost
+  app: Path of Exile 2 under CrossOver (it runs as `PathOfExileSteam.exe`, window "Path of Exile 2") or the mac client.
+  If your install shows another name, set the environment variable `POE2_LAYOUT_GAME_WINDOW` to a comma-separated list
+  of names to match against the app's name, its program file and its window titles (case doesn't matter).
+- The global hotkeys need the **Accessibility** permission (System Settings > Privacy & Security > Accessibility).
+  Without it the capture still runs and the status line says why the hotkeys don't work, like a key another program
+  took on Windows.
+- The recording icon (`overlay`) is Windows-only and skipped on macOS (the log warns once); the rest works as on
+  Windows.
+- The map labels are read with the macOS Vision framework, from the recorded videos only (as on Windows, never from
+  the live game).
+- `Client.txt` is found automatically in the Steam libraries listed in
+  `~/Library/Application Support/Steam/steamapps/libraryfolders.vdf` (a library on another drive included), in the
+  Windows Steam of each CrossOver bottle (Path of Exile 2 under CrossOver keeps its Steam there; `Z:\` in its library
+  list is the Mac's `/`), and in `~/Library/Application Support/Path of Exile 2/logs/Client.txt` and
+  `~/Documents/My Games/Path of Exile 2/logs/Client.txt`; or set `client_log` in `config.json`.
+- Tcl/Tk is needed for the `gui` window, the run browser and the coverage window (`brew install python-tk@3.14` with
+  Homebrew's Python); without it the capture runs without the window.
+
+The first start on Windows creates `.venv` (Python 3.14) and installs `requirements.txt`; when `requirements.txt`
+changes, the next start installs it again. Play in **Windowed Fullscreen** and keep the **Tab map** open while you
 explore, without changing the Tab map's zoom: runs filmed at another zoom never match the layouts of
 earlier runs. Turn off blue-light filters (f.lux, Windows Night Light) while filming: their warm tint can hide most
 of the blue map outline. A line in the console shows the zone, how much has been filmed and how far the
@@ -47,7 +77,7 @@ while paused, and a small grey dot otherwise (recording off, in town, no zone). 
 when that changes, and it's only there while the game is in front. Clicks go through it, and it's left out of the
 videos (on Windows older than 10 2004 it can't be; it then sits outside the part of the screen the analysis reads).
 Set `overlay.corner` to move it, or `"overlay": {"enabled": false}` to turn it off. It needs Tcl/Tk like the window
-below.
+below. It is Windows-only: on macOS it is skipped with a warning in the log and the capture runs without it.
 
 Stop with **Ctrl+C** in the console or **ctrl+alt+q** (works while the game has focus). The zone you are in and
 any videos still waiting are analyzed before the program exits; press Ctrl+C again to skip that. Videos that were
@@ -121,7 +151,7 @@ comes back on the next start.
 | `training_frames.every` | `4.0` | seconds of video between kept frames |
 | `training_frames.max_mb` | `3000` | stop keeping frames above this |
 | `training_frames.jpeg_quality` | `95` | |
-| `overlay.enabled` | `true` | show the recording icon over the game (see above) |
+| `overlay.enabled` | `true` | show the recording icon over the game (Windows only; skipped on macOS) |
 | `overlay.corner` | `top_left` | where the icon is: `top_left`, `top_right`, `bottom_left` or `bottom_right` |
 
 The log is written to `userdata/logs/capture.log` (5 MB, the last 5 kept). The status line is only shown in the console.
@@ -145,9 +175,9 @@ The log is written to `userdata/logs/capture.log` (5 MB, the last 5 kept). The s
    - **Route**: the position on that map in every frame: the middle of the screen, or of the part still
      visible when a side panel (inventory, skills, market) is open - the game moves the view sideways then.
      The open panel itself is not read as map.
-   - **Labels** (`labels.py`): about once a second (video time) the map labels are read with Windows OCR and
-     matched against the zone's names: Checkpoint, Waypoint, its gates and points of interest from
-     `data/zones.json`, the gate of the zone you came from, and gates learned while you play (see below).
+   - **Labels** (`labels.py`): about once a second (video time) the map labels are read with the system OCR (Windows
+     OCR, or Vision on macOS) and matched against the zone's names: Checkpoint, Waypoint, its gates and points of
+     interest from `data/zones.json`, the gate of the zone you came from, and gates learned while you play (see below).
      Only small text counts: the same names in big letters (name plates at the gates and checkpoints themselves,
      the banner when you enter a place) aren't part of the Tab map.
      A label counts once it has been read at the same spot several times. Text that stays at one spot on the
@@ -306,19 +336,30 @@ With `training_frames.enabled`, the analysis keeps a raw frame of the zone video
 
 ## Development
 
+On Windows:
+
 ```
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m ruff check .
 ```
 
+On macOS:
+
+```
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+.venv/bin/python -m ruff check .
+```
+
 The code is the `poe2layout` package (`python -m poe2layout [capture|analyze|zones|coverage|browse]`); the tests in
-`tests/` use synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor OCR. They run in up
-to 8 processes at once (pytest-xdist; more don't make it faster, as the stitching tests compete for memory then);
-`-n 0` runs them one after another, which is quicker for a single test file. GitHub Actions runs
-the tests and ruff on every push to `main` and `dev` and on every pull request (`.github/workflows/tests.yml`),
-and Dependabot opens a pull request to `dev` once a month when the pinned packages or actions have new versions.
-How to contribute: [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+`tests/` use synthetic maps and a few real frames (`tests/frames/`), and need neither the game nor a screen to film.
+The Windows and macOS tests use their platform's OCR and window calls; the parts only Windows has (the recording icon,
+Win32 calls) are skipped elsewhere with a reason. They run in up to 8 processes at once (pytest-xdist; more don't make
+it faster, as the stitching tests compete for memory then); `-n 0` runs them one after another, which is quicker for a
+single test file. GitHub Actions runs the tests and ruff on Windows and macOS on every push to `main` and `dev` and on
+every pull request (`.github/workflows/tests.yml`), and Dependabot opens a pull request to `dev` once a month when the
+pinned packages or actions have new versions. How to contribute: [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ### Releases
 

@@ -170,9 +170,11 @@ def test_exe_name_of_this_process():
 
 def test_window_monitor_is_one_of_the_monitors():
     import mss
+
+    from poe2layout.winapi import desktop_window
     with mss.MSS() as sct:
         rects = [mss_rect(m) for m in sct.monitors[1:]]
-    assert window_monitor_rect(user32.GetDesktopWindow()) in rects
+    assert window_monitor_rect(desktop_window()) in rects
     assert mss_rect({"left": -1920, "top": 0, "width": 1920, "height": 1080}) == (-1920, 0, 0, 1080)
 
 
@@ -208,6 +210,7 @@ def test_chosen_monitor_does_not_follow_the_game(monkeypatch, caplog):
     assert check.monitor == (0, 0, 1920, 1080) and "to 0 to film the game's monitor" in caplog.text
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPI awareness")
 @pytest.mark.parametrize("awareness, warned", [(2, False), (1, True), (0, True), (None, False)])
 def test_dpi_awareness_that_is_not_per_monitor_is_a_warning(monkeypatch, caplog, awareness, warned):
     import poe2layout.winapi as winapi
@@ -219,6 +222,10 @@ def test_dpi_awareness_that_is_not_per_monitor_is_a_warning(monkeypatch, caplog,
 
 
 def test_dpi_awareness_of_this_process():
+    if sys.platform != "win32":
+        import poe2layout.winapi as winapi
+        assert winapi.dpi_awareness() is None              # macOS needs no setting
+        return
     import poe2layout.winapi as winapi
     assert winapi.dpi_awareness() in (0, 1, 2)
 
@@ -229,11 +236,14 @@ def test_grabber_films_where_it_is_aimed():
     try:
         assert g.monitor == g._sct.monitors[1]
         g.aim((0, 0, 40, 30))
-        assert mss_rect(g.monitor) == (0, 0, 40, 30) and g.grab().shape == (30, 40, 3)
+        assert mss_rect(g.monitor) == (0, 0, 40, 30)
+        if sys.platform == "win32":                   # no real screen capture in the tests on macOS
+            assert g.grab().shape == (30, 40, 3)
     finally:
         g.close()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="RegisterHotKey is Windows-only")
 def test_hotkeys_start_and_stop():
     """The quit and record hotkeys are registered at the same time, each in its own thread."""
     keys = [Hotkey("ctrl+alt+shift+f24", "quit"), Hotkey("ctrl+alt+shift+f23", "record")]
@@ -252,6 +262,7 @@ def test_hotkeys_start_and_stop():
     assert not any(hk.is_alive() or hk.pressed.is_set() for hk in keys)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="RegisterHotKey is Windows-only")
 def test_hotkey_taken_by_another_program_says_so():
     first, second = Hotkey("ctrl+alt+shift+f22", "quit"), Hotkey("ctrl+alt+shift+f22", "pause")
     first.start()
@@ -283,6 +294,52 @@ def test_repeated_loop_error_is_logged_once(caplog):
     assert caplog.records[-1].levelname == "ERROR"
 
 
+def test_mac_game_window_is_recognised_by_its_names(monkeypatch):
+    if sys.platform != "darwin":
+        pytest.skip("macOS window heuristic")
+    import poe2layout.winapi as winapi
+    game = {"pid": 123, "app": "PathOfExileSteam.exe", "bundle": "", "exe": "PathOfExileSteam.exe",
+            "titles": ["Path of Exile 2"], "bounds": (0.0, 0.0, 1920.0, 1080.0)}
+    monkeypatch.setattr(winapi, "_exe_name", lambda pid: "PathOfExileSteam.exe")
+    assert GameWindowCheck()._is_game_macos(game)
+    # under CrossOver the frontmost app is CrossOver itself, whose window title names the game
+    crossover = {**game, "app": "CrossOver", "exe": "CrossOver"}
+    monkeypatch.setattr(winapi, "_exe_name", lambda pid: "CrossOver")
+    assert GameWindowCheck()._is_game_macos(crossover)
+    other = {"pid": 1, "app": "Safari", "bundle": "com.apple.Safari", "exe": "Safari", "titles": ["News"],
+             "bounds": None}
+    monkeypatch.setattr(winapi, "_exe_name", lambda pid: "Safari")
+    assert not GameWindowCheck()._is_game_macos(other)
+
+
+def test_mac_unknown_program_is_not_the_game_and_is_logged_once(monkeypatch, caplog):
+    if sys.platform != "darwin":
+        pytest.skip("macOS window heuristic")
+    import poe2layout.winapi as winapi
+    monkeypatch.setattr(winapi, "_exe_name", lambda pid: None)
+    check = GameWindowCheck()
+    blank = {"pid": 9, "app": "", "bundle": "", "exe": "", "titles": [], "bounds": None}
+    assert not check._is_game_macos(blank) and not check._is_game_macos(blank)
+    assert sum("cannot tell which program" in r.message for r in caplog.records) == 1
+
+
+def test_game_window_names_can_be_extended(monkeypatch):
+    import poe2layout.winapi as winapi
+    monkeypatch.setenv("POE2_LAYOUT_GAME_WINDOW", "My Custom Game, Other")
+    names = winapi._game_window_names()
+    assert "pathofexile" in names and "my custom game" in names and "other" in names
+
+
+def test_mac_window_bounds_pick_their_display(monkeypatch):
+    if sys.platform != "darwin":
+        pytest.skip("macOS screens")
+    import poe2layout.winapi as winapi
+    monkeypatch.setattr(winapi, "_mac_display_rects", lambda: [(0, 0, 1920, 1080), (1920, 0, 3840, 1080)])
+    assert winapi.window_monitor_rect({"bounds": (1920, 0, 1920, 1080)}) == (1920, 0, 3840, 1080)
+    assert winapi.window_monitor_rect({"bounds": (100, 100, 800, 600)}) == (0, 0, 1920, 1080)
+    assert winapi.window_monitor_rect({"bounds": (5000, 0, 800, 600)}) is None
+
+
 def test_unknown_program_in_front_is_logged_once(monkeypatch, caplog):
     import poe2layout.winapi as winapi
     monkeypatch.setattr(winapi, "_exe_name", lambda pid: None)
@@ -297,7 +354,7 @@ def test_failing_window_check_means_do_not_film(monkeypatch):
     def broken():
         raise OSError("no desktop")
 
-    monkeypatch.setattr(winapi.user32, "GetForegroundWindow", broken)
+    monkeypatch.setattr(winapi, "foreground_window", broken)
     check = GameWindowCheck()
     assert not check.game_in_front() and check.reason == "game not in front"
 
@@ -313,6 +370,8 @@ def test_only_one_copy_runs_at_a_time():
 
 def test_windows_calls_declare_their_types():
     # without argtypes, ctypes passes 32-bit ints and cuts 64-bit handles short
+    if sys.platform != "win32":
+        pytest.skip("ctypes WinDLL calls are Windows-only")
     from ctypes import wintypes
 
     from poe2layout.winapi import kernel32

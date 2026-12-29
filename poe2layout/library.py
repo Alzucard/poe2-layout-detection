@@ -6,9 +6,10 @@ only kept in layouts.json, because layouts can merge as more runs come in.
 """
 from __future__ import annotations
 
-import msvcrt
+import errno
 import os
 import shutil
+import sys
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -73,19 +74,51 @@ def read_layouts(zone_dir: Path) -> dict:
             and g.get("orientation") in tuple(TRANSFORMS)}
 
 
+LOCK_WAIT_S = 10.0       # how long layouts_lock waits for the other side (like msvcrt.LK_LOCK's 10 tries)
+
+
+def _lock_fd(fd: int) -> None:
+    """Lock layouts.json.lock, waiting up to about 10 s; raises OSError when the lock stays taken. Windows uses
+    msvcrt.locking on a byte; macOS and other Unix systems flock the whole file, which the system also lets go when
+    the process ends, so a crash never leaves it locked."""
+    if sys.platform == "win32":
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        return
+    import fcntl
+    deadline = time.monotonic() + LOCK_WAIT_S
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EAGAIN) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
+def _unlock_fd(fd: int) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        return
+    import fcntl
+    fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextmanager
 def layouts_lock(zone_dir: Path):
     """Hold this while reading, changing and writing back a zone's layouts.json. The capture and the run browser both
     change it, in two processes or in two threads of one, and without the lock one of them would write its older copy
-    over the other's change. It locks a byte of layouts.json.lock, which Windows lets go when the process ends, so a
-    crash never leaves it locked. Waits up to about 10 s for the other side, then raises OSError."""
+    over the other's change. It locks layouts.json.lock, which the system lets go when the process ends, so a crash
+    never leaves it locked. Waits up to about 10 s for the other side, then raises OSError."""
     fd = os.open(zone_dir / (LAYOUTS + ".lock"), os.O_RDWR | os.O_CREAT)
     try:
-        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        _lock_fd(fd)
         try:
             yield
         finally:
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            _unlock_fd(fd)
     finally:
         os.close(fd)
 

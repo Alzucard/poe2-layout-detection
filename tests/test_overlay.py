@@ -1,5 +1,6 @@
 """The recording icon: which icon each recorder state gets, what gets drawn, and that screen captures leave it out."""
 import ctypes
+import sys
 import time
 from ctypes import wintypes
 
@@ -19,8 +20,10 @@ from poe2layout.winapi import (
     user32,
 )
 
-_declare(user32.GetWindowDisplayAffinity, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+if sys.platform == "win32":
+    _declare(user32.GetWindowDisplayAffinity, wintypes.BOOL, wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 RED = [0x10, 0x10, 0xe0]                                             # the red dot (BGR)
+WIN_ONLY = "the recording icon is Windows-only"
 
 
 @pytest.mark.parametrize("state, expected", [
@@ -45,6 +48,8 @@ class GameCheck:
 
 @pytest.fixture
 def overlay(tk_root):
+    if sys.platform != "win32":
+        pytest.skip(WIN_ONLY)
     ov = Overlay(Config(), tk_root)
     ov._game = GameCheck()
     ov._game_monitor = lambda: mss_rect(Grabber(1).monitor)          # the game on the main monitor
@@ -81,6 +86,7 @@ def test_nothing_is_drawn_while_the_game_is_not_in_front(overlay):
     assert "oval" in shapes(overlay)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason=WIN_ONLY)
 @pytest.mark.parametrize("corner, at_left, at_top", [
     ("top_left", True, True), ("top_right", False, True), ("bottom_left", True, False), ("bottom_right", False, False),
 ])

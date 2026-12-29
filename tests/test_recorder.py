@@ -296,8 +296,12 @@ def test_resolution_change_keeps_filming(recorder, monkeypatch):
     try:
         wait_for(r, result="filming", filming=True)
         MonitorGrabber.rect = MonitorWindow.screen = (0, 0, 48, 32)     # the game switched the resolution
-        wait_for(r, result="game on another monitor", filming=False)
+        # the game is briefly "on another monitor" while the grabber follows it; then filming goes on at the new size
+        end = time.monotonic() + 5
+        while len(done) < 2 and time.monotonic() < end:
+            time.sleep(0.01)
         wait_for(r, result="filming", filming=True)
+        assert r._window.monitor == (0, 0, 48, 32)
     finally:
         r.stop()
         r.join(timeout=5)

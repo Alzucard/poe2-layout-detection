@@ -15,7 +15,11 @@ concurrency:                         # a new push to the same branch cancels the
 
 jobs:
   tests:
-    runs-on: windows-latest          # the program is Windows only (Win32 calls, Windows OCR)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}         # Windows: Win32 calls and Windows OCR; macOS: AppKit/Quartz calls and Vision OCR
     timeout-minutes: 20              # the tests take a few minutes; a hung one shouldn't run for 6 hours
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1

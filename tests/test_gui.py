@@ -2,6 +2,7 @@
 import json
 import os
 import stat
+import sys
 import threading
 import time
 import tkinter as tk
@@ -253,6 +254,8 @@ def test_file_changed_into_the_wrong_shape_meanwhile_shows_an_error(open_window,
     assert json.loads(window.path.read_text(encoding="utf-8")) == contents
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="Windows read-only files block the replace; on POSIX the rename goes over them")
 def test_file_that_cannot_be_written_shows_an_error(open_window):
     window = open_window({})
     os.chmod(window.path, stat.S_IREAD)
@@ -262,6 +265,19 @@ def test_file_that_cannot_be_written_shows_an_error(open_window):
         assert result(window).startswith("Not saved")
     finally:
         os.chmod(window.path, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_file_that_cannot_be_written_shows_an_error_when_the_write_fails(open_window, monkeypatch):
+    window = open_window({})
+
+    def locked(path, text):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(gui, "write_text_atomic", locked)
+    enter(window, "monitor", "2")
+    window.save_button.invoke()
+    assert result(window).startswith("Not saved") and "read-only" in result(window)
+    assert window.path.read_text(encoding="utf-8") == "{}"
 
 
 @pytest.mark.parametrize("key, text", [
@@ -477,7 +493,7 @@ def test_runs_button_starts_the_run_browser_once_and_works_before_connect(open_w
     (first,) = started
     assert first.args == [sys.executable, "-m", "poe2layout", "browse",
                           "--runs-dir", str(tmp_path / "runs"), "--trash-dir", str(tmp_path / "trash")]
-    assert first.cwd == gui.PROJECT_ROOT and first.flags == subprocess.CREATE_NO_WINDOW
+    assert first.cwd == gui.PROJECT_ROOT and first.flags == getattr(subprocess, "CREATE_NO_WINDOW", 0)
     window.runs_button.invoke()                           # still open: not started twice, and the window says so
     assert started == [first] and "already open" in str(window.result.cget("text"))
     first.code = 0                                        # closed: a new one

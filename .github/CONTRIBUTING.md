@@ -6,7 +6,7 @@ Thanks for helping. Bug reports and ideas go into the
 ## Changing the code
 
 1. Set it up and run the tests as described under "Development" in the [README](../README.md#development)
-   (Windows and Python 3.14).
+   (Windows or macOS and Python 3.14).
 2. Work on a branch made from `dev`, and open the pull request against `dev`. `main` only gets released versions.
 3. For a bug, first write a test that fails because of it, then fix it. New behaviour gets a test too.
 4. `python -m pytest` and `python -m ruff check .` must pass; GitHub Actions runs both on every pull request.

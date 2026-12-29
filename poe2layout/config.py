@@ -148,7 +148,7 @@ class Config:
         need(self.analysis.keep_instances >= 0, "analysis.keep_instances must be >= 0")
         need(1 <= self.training_frames.jpeg_quality <= 100, "training_frames.jpeg_quality must be 1..100")
         need(self.overlay.corner in CORNERS, f"overlay.corner must be one of {', '.join(CORNERS)}")
-        from .hotkey import parse_hotkey  # imported here, not at the top: hotkey.py loads the Windows libraries
+        from .hotkey import parse_hotkey  # imported here, not at the top: hotkey.py loads the global hotkey backends
         keys = {}
         for name in ("quit", "record", "pause"):
             try:

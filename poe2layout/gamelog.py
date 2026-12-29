@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-import winreg
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,27 +27,96 @@ class ZoneEvent:
     game_version: str | None = None
 
 
+def _windows_steam_roots() -> list[Path]:
+    """The Steam install folders on Windows: the registry's SteamPath first, then the usual folders."""
+    import winreg
+    roots = [Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")]
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            roots.insert(0, Path(winreg.QueryValueEx(k, "SteamPath")[0]))
+    except OSError:
+        pass
+    return roots
+
+
+def _mac_steam_roots(home: Path) -> list[Path]:
+    """Where Steam keeps its files on macOS: the mac app support folder, and the Windows Steam of each CrossOver
+    bottle, which is how Path of Exile 2 usually runs on a Mac."""
+    roots = [home / "Library" / "Application Support" / "Steam", home / ".steam" / "steam"]
+    bottles = home / "Library" / "Application Support" / "CrossOver" / "Bottles"
+    if bottles.is_dir():
+        for bottle in sorted(bottles.iterdir()):
+            drive_c = bottle / "drive_c"
+            roots += [drive_c / "Program Files (x86)" / "Steam", drive_c / "Program Files" / "Steam"]
+    return roots
+
+
+def _wine_path_to_mac(value: str, root: Path) -> Path | None:
+    """A Steam library path from a Windows (Wine/CrossOver) libraryfolders.vdf as a macOS path: Z:\\ is the Mac's
+    root (/), C:\\ the bottle's drive_c. None for a drive we can't place (or a path that doesn't parse)."""
+    p = value.replace("\\\\", "\\")
+    drive, sep, rest = p.partition(":")
+    if not sep:                                        # a mac path, e.g. /Users/.../Steam
+        return Path(p) if p else None
+    rest = rest.lstrip("\\/").replace("\\", "/")
+    if drive.lower() == "z":
+        return Path("/") / rest
+    if drive.lower() == "c":
+        parts = root.parts
+        for i, part in enumerate(parts):
+            if part == "drive_c":
+                return Path(*parts[:i + 1]) / rest
+    return None
+
+
+def _library_path(value: str, root: Path) -> Path | None:
+    """One library from a Steam libraryfolders.vdf, as a path on this system."""
+    if sys.platform == "darwin":
+        return _wine_path_to_mac(value, root)
+    return Path(value.replace("\\\\", "\\"))
+
+
+def _mac_standalone_logs(home: Path) -> list[Path]:
+    """Client.txt of the standalone macOS client, and of the Windows build run under CrossOver or Wine."""
+    return [home / "Library" / "Application Support" / "Path of Exile 2" / "logs" / "Client.txt",
+            home / "Documents" / "My Games" / "Path of Exile 2" / "logs" / "Client.txt"]
+
+
+def _steam_roots() -> list[Path]:
+    if sys.platform == "win32":
+        return _windows_steam_roots()
+    if sys.platform == "darwin":
+        return _mac_steam_roots(Path.home())
+    return []
+
+
+def _standalone_logs() -> list[Path]:
+    if sys.platform == "win32":
+        return [Path(r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt"),
+                Path(r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")]
+    if sys.platform == "darwin":
+        return _mac_standalone_logs(Path.home())
+    return []
+
+
 def find_client_log(configured: str = "") -> Path | None:
-    """Path of Exile 2's logs/Client.txt: the configured path, or else the standalone and Steam install folders."""
+    """Path of Exile 2's logs/Client.txt: the configured path, or else the standalone and Steam install folders. On
+    macOS the Steam library list is read from ~/Library/Application Support/Steam (a library on an external drive
+    included); the standalone client and the Wine/CrossOver version are looked for in the usual places too."""
     if configured:
         p = Path(configured)
         return p if p.is_file() else None
-    steam_roots = [Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")]
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
-            steam_roots.insert(0, Path(winreg.QueryValueEx(k, "SteamPath")[0]))
-    except OSError:
-        pass
-    libraries = []
-    for root in steam_roots:
+    libraries: list[Path] = []
+    for root in _steam_roots():
         vdf = root / "steamapps" / "libraryfolders.vdf"
         if vdf.is_file():
-            libraries += [Path(m.replace("\\\\", "\\")) for m in
-                          re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(encoding="utf-8", errors="replace"))]
+            for m in re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(encoding="utf-8", errors="replace")):
+                lib = _library_path(m, root)
+                if lib is not None:
+                    libraries.append(lib)
         libraries.append(root)
     candidates = [lib / "steamapps" / "common" / "Path of Exile 2" / "logs" / "Client.txt" for lib in libraries]
-    candidates += [Path(r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt"),
-                   Path(r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")]
+    candidates += _standalone_logs()
     found = [p for p in candidates if p.is_file()]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 

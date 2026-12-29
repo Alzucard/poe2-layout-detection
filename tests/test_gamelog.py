@@ -1,6 +1,9 @@
 import os
+import sys
 import time
 from pathlib import Path
+
+import pytest
 
 from poe2layout.gamelog import GameLog, ZoneEvent, find_client_log
 from poe2layout.zones import Instance
@@ -163,24 +166,16 @@ def test_null_scene_keeps_the_level_being_generated(tmp_path):
 
 
 def steam_with_libraries(tmp_path, monkeypatch, *libraries: Path) -> Path:
-    """A Steam folder that the registry points at, whose library list names the given library folders."""
+    """A Steam folder that the search looks at, whose library list names the given library folders."""
     import poe2layout.gamelog as gamelog
     steam = tmp_path / "Steam"
     (steam / "steamapps").mkdir(parents=True)
     # Steam writes the paths with doubled backslashes: "path"		"D:\\SteamLibrary"
-    paths = "".join(f'\t"{i}"\n\t{{\n\t\t"path"\t\t"{str(lib).replace("\\", "\\\\")}"\n\t}}\n'
+    paths = "".join(f'	"{i}"\n	{{\n		"path"		"{str(lib).replace("\\", "\\\\")}"\n	}}\n'
                     for i, lib in enumerate(libraries))
     (steam / "steamapps" / "libraryfolders.vdf").write_text(f'"libraryfolders"\n{{\n{paths}}}\n', encoding="utf-8")
-
-    class Key:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-    monkeypatch.setattr(gamelog.winreg, "OpenKey", lambda *a: Key())
-    monkeypatch.setattr(gamelog.winreg, "QueryValueEx", lambda key, name: (str(steam), 1))
+    monkeypatch.setattr(gamelog, "_steam_roots", lambda: [steam])
+    monkeypatch.setattr(gamelog, "_standalone_logs", lambda: [])
     return steam
 
 
@@ -211,12 +206,107 @@ def test_newest_client_log_wins(tmp_path, monkeypatch):
     assert find_client_log() == newest
 
 
-def test_without_steam_in_the_registry_the_usual_folders_are_tried(monkeypatch):
+def test_without_steam_the_usual_folders_are_tried(monkeypatch):
     import poe2layout.gamelog as gamelog
 
-    def no_steam(*args):
-        raise FileNotFoundError(r"Software\Valve\Steam")
+    monkeypatch.setattr(gamelog, "_steam_roots", lambda: [])
+    monkeypatch.setattr(gamelog, "_standalone_logs", lambda: [])
+    assert find_client_log() is None                          # no error when there's nothing to find
 
-    monkeypatch.setattr(gamelog.winreg, "OpenKey", no_steam)
-    found = find_client_log()                       # no error: the default Steam and standalone folders are looked at
-    assert found is None or found.name == "Client.txt"
+
+def test_standalone_client_log_is_found(tmp_path, monkeypatch):
+    import poe2layout.gamelog as gamelog
+
+    log = tmp_path / "Path of Exile 2" / "logs" / "Client.txt"
+    log.parent.mkdir(parents=True)
+    log.write_text("", encoding="utf-8")
+    monkeypatch.setattr(gamelog, "_steam_roots", lambda: [])
+    monkeypatch.setattr(gamelog, "_standalone_logs", lambda: [log])
+    assert find_client_log() == log
+
+
+def test_mac_steam_and_standalone_folders():
+    if sys.platform != "darwin":
+        pytest.skip("macOS search paths")
+    import poe2layout.gamelog as gamelog
+
+    home = Path("/Users/someone")
+    assert gamelog._mac_steam_roots(home)[0] == home / "Library" / "Application Support" / "Steam"
+    assert gamelog._mac_standalone_logs(home) == [
+        home / "Library" / "Application Support" / "Path of Exile 2" / "logs" / "Client.txt",
+        home / "Documents" / "My Games" / "Path of Exile 2" / "logs" / "Client.txt",
+    ]
+
+
+def test_client_log_is_found_through_the_mac_steam_folder(tmp_path, monkeypatch):
+    if sys.platform != "darwin":
+        pytest.skip("macOS Steam folder")
+    import poe2layout.gamelog as gamelog
+
+    home = tmp_path / "home"
+    steam = home / "Library" / "Application Support" / "Steam"
+    (steam / "steamapps").mkdir(parents=True)
+    library = tmp_path / "SteamLibrary"
+    vdf = f'"libraryfolders"\n{{\n\t"0"\n\t{{\n\t\t"path"\t\t"{library}"\n\t}}\n}}\n'
+    (steam / "steamapps" / "libraryfolders.vdf").write_text(vdf, encoding="utf-8")
+    expected = client_log_in(library, FUTURE)
+    monkeypatch.setattr(gamelog.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(gamelog, "_standalone_logs", lambda: [])
+    assert find_client_log() == expected
+
+
+def test_crossover_bottle_steam_folders_and_wine_paths(tmp_path):
+    if sys.platform != "darwin":
+        pytest.skip("CrossOver is macOS")
+    import poe2layout.gamelog as gamelog
+
+    home = tmp_path / "home"
+    steam = home / "Library" / "Application Support" / "CrossOver" / "Bottles" / "Steam" / "drive_c" / \
+        "Program Files (x86)" / "Steam"
+    (steam / "steamapps").mkdir(parents=True)
+    assert steam in gamelog._mac_steam_roots(home)
+    assert gamelog._library_path(r"C:\Program Files (x86)\Steam", steam) == steam
+    assert gamelog._library_path(r"Z:\\Volumes\\SomeDrive\\SteamLibrary", steam) == \
+        Path("/Volumes/SomeDrive/SteamLibrary")
+    assert gamelog._library_path(r"D:\\SteamLibrary", steam) is None
+    assert gamelog._library_path("/Users/someone/SteamLibrary", steam) == Path("/Users/someone/SteamLibrary")
+
+
+def test_client_log_is_found_through_a_crossover_bottle(tmp_path, monkeypatch):
+    if sys.platform != "darwin":
+        pytest.skip("CrossOver is macOS")
+    import poe2layout.gamelog as gamelog
+
+    home = tmp_path / "home"
+    steam = home / "Library" / "Application Support" / "CrossOver" / "Bottles" / "Steam" / "drive_c" / \
+        "Program Files (x86)" / "Steam"
+    (steam / "steamapps").mkdir(parents=True)
+    library = tmp_path / "SteamLibrary"
+    wine_library = "Z:\\\\" + str(library).lstrip("/").replace("/", "\\\\")
+    vdf = ('"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"C:\\\\Program Files (x86)\\\\Steam"\n\t}\n'
+           f'\t"1"\n\t{{\n\t\t"path"\t\t"{wine_library}"\n\t}}\n}}\n')
+    (steam / "steamapps" / "libraryfolders.vdf").write_text(vdf, encoding="utf-8")
+    expected = client_log_in(library, FUTURE)
+    monkeypatch.setattr(gamelog.Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setattr(gamelog, "_standalone_logs", lambda: [])
+    assert find_client_log() == expected
+
+
+def test_steam_root_is_read_from_the_windows_registry(tmp_path, monkeypatch):
+    if sys.platform != "win32":
+        pytest.skip("Windows registry")
+    import winreg
+
+    import poe2layout.gamelog as gamelog
+    steam = tmp_path / "Steam"
+
+    class Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(winreg, "OpenKey", lambda *a: Key())
+    monkeypatch.setattr(winreg, "QueryValueEx", lambda key, name: (str(steam), 1))
+    assert gamelog._windows_steam_roots()[0] == steam

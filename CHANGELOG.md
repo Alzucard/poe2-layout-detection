@@ -6,6 +6,13 @@ next release (see "Releases" in the README).
 
 ## Unreleased
 
+- The program runs on macOS too (Python 3.14, Apple silicon and Intel): the screen is filmed with mss, the map labels
+  are read from the recorded videos with Apple's Vision framework (never from the live game, as on Windows), the game
+  in front is recognised from the frontmost app and its window (Path of Exile 2 under CrossOver, or the mac client),
+  and the game log is found in Steam's macOS libraries, the Steam libraries of CrossOver bottles, and the usual mac
+  client folders. The global hotkeys use a keyboard event tap and need the Accessibility permission; the recording
+  icon (`overlay`) and the screen-capture exclusion stay Windows-only (skipped on macOS with a warning in the log). On
+  macOS run `python -m poe2layout`; the `.bat` files stay Windows-only.
 - Zones that never turn or never mirror their maps are compared only in the orientations they can show:
   Clearfell, The Manor Ramparts, Ogham Manor, The Halani Gates, The Drowned City, The Molten Vault, Apex of Filth,
   Temple of Kopec, Utzaal and The Excavation stay upright, and Jungle Ruins turns but doesn't mirror. A mirror image

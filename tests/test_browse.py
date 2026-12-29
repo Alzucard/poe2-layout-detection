@@ -349,21 +349,33 @@ def test_split_while_the_capture_groups_is_kept(zone, monkeypatch):
 
 def test_capture_compares_maps_again_without_holding_the_lock(zone, monkeypatch):
     # after a split meanwhile the capture groups again; the browser must not wait for that comparison
-    import msvcrt
     import os
+    import sys
+
     real = library.group_runs
     free = []
+
+    def lock_held_elsewhere(fd) -> bool:
+        """True while another open file holds the layouts.json.lock."""
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            return True
+        return False
 
     def group_runs(*a, **k):
         if not free:
             split_run(zone, "r2")
         fd = os.open(zone / "layouts.json.lock", os.O_RDWR | os.O_CREAT)
         try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)       # fails at once if the lock is held
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-            free.append(True)
-        except OSError:
-            free.append(False)
+            free.append(not lock_held_elsewhere(fd))
         finally:
             os.close(fd)
         return real(*a, **k)

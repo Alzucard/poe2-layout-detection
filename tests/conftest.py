@@ -3,7 +3,6 @@ background thread's state, and the one Tk of the test run."""
 from __future__ import annotations
 
 import time
-import tkinter as tk
 
 import cv2
 import numpy as np
@@ -19,9 +18,16 @@ cv2.setNumThreads(1)
 @pytest.fixture(scope="session")
 def tk_root():
     # one Tk for all tests: creating many in a row on Windows now and then fails to read Tcl's init.tcl
-    from poe2layout.winapi import set_dpi_aware
-    set_dpi_aware()                                  # like the capture, so Tk and mss agree on pixels
-    root = tk.Tk()
+    try:
+        import tkinter as tk
+    except ImportError as e:                             # no Tcl/Tk: the window tests are skipped
+        pytest.skip(f"Tcl/Tk is not available: {e}")
+    try:
+        from poe2layout.winapi import set_dpi_aware
+        set_dpi_aware()                                  # like the capture, so Tk and mss agree on pixels
+        root = tk.Tk()
+    except tk.TclError as e:                             # Tcl/Tk present but can't open a display
+        pytest.skip(f"Tcl/Tk is not available: {e}")
     root.withdraw()
     yield root
     root.destroy()

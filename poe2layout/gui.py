@@ -332,8 +332,10 @@ class Window:
             return
         args = [sys.executable, "-m", "poe2layout", "browse",
                 "--runs-dir", str(self.runs_dir), "--trash-dir", str(self.trash_dir)]
+        # CREATE_NO_WINDOW only exists on Windows; elsewhere Popen takes no creationflags
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
-            self.runs_process = subprocess.Popen(args, cwd=PROJECT_ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+            self.runs_process = subprocess.Popen(args, cwd=PROJECT_ROOT, creationflags=flags)
         except OSError as e:
             self.result.configure(text=f"Could not start the run browser: {e}", foreground="red")
 

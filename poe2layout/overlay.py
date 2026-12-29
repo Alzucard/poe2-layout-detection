@@ -7,6 +7,7 @@ than 10 2004 it can't be left out; it then sits in a corner, outside the map are
 """
 from __future__ import annotations
 
+import sys
 import time
 import tkinter as tk
 
@@ -34,6 +35,8 @@ class Overlay:
     """master: the gui window's root, or None (then the icon has its own and show() keeps it answering)."""
 
     def __init__(self, cfg: Config, master: tk.Misc | None = None):
+        if sys.platform != "win32":
+            raise OSError("the recording icon needs Windows (screen captures can't be made to leave it out here)")
         self.corner = cfg.overlay.corner
         self.monitor: Rect | None = None
         self._own = master is None
