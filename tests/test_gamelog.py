@@ -211,6 +211,21 @@ def test_newest_client_log_wins(tmp_path, monkeypatch):
     assert find_client_log() == newest
 
 
+def test_standalone_game_is_found_in_any_folder(tmp_path, monkeypatch):
+    """The game's own installer writes its folder to the registry. An older Steam install must not win."""
+    import poe2layout.gamelog as gamelog
+    library = tmp_path / "SteamLibrary"
+    steam = steam_with_libraries(tmp_path, monkeypatch, library)
+    client_log_in(library, FUTURE)
+    expected = tmp_path / "POE2" / "logs" / "Client.txt"
+    expected.parent.mkdir(parents=True)
+    expected.write_text("", encoding="utf-8")
+    os.utime(expected, (FUTURE + 1, FUTURE + 1))
+    values = {"SteamPath": str(steam), "InstallLocation": f"{tmp_path / 'POE2'}\\"}
+    monkeypatch.setattr(gamelog.winreg, "QueryValueEx", lambda key, name: (values[name], 1))
+    assert find_client_log() == expected
+
+
 def test_without_steam_in_the_registry_the_usual_folders_are_tried(monkeypatch):
     import poe2layout.gamelog as gamelog
 

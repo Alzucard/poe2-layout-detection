@@ -27,17 +27,23 @@ class ZoneEvent:
     game_version: str | None = None
 
 
+def _registry_folder(key: str, value: str) -> list[Path]:
+    """The folder a program's registry entry names, or nothing when there is no such entry."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return [Path(winreg.QueryValueEx(k, value)[0])]
+    except OSError:
+        return []
+
+
 def find_client_log(configured: str = "") -> Path | None:
-    """Path of Exile 2's logs/Client.txt: the configured path, or else the standalone and Steam install folders."""
+    """Path of Exile 2's logs/Client.txt: the configured path, or else the newest one in the standalone and
+    Steam install folders."""
     if configured:
         p = Path(configured)
         return p if p.is_file() else None
-    steam_roots = [Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")]
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
-            steam_roots.insert(0, Path(winreg.QueryValueEx(k, "SteamPath")[0]))
-    except OSError:
-        pass
+    steam_roots = [*_registry_folder(r"Software\Valve\Steam", "SteamPath"),
+                   Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")]
     libraries = []
     for root in steam_roots:
         vdf = root / "steamapps" / "libraryfolders.vdf"
@@ -46,8 +52,10 @@ def find_client_log(configured: str = "") -> Path | None:
                           re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(encoding="utf-8", errors="replace"))]
         libraries.append(root)
     candidates = [lib / "steamapps" / "common" / "Path of Exile 2" / "logs" / "Client.txt" for lib in libraries]
-    candidates += [Path(r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2\logs\Client.txt"),
-                   Path(r"C:\Program Files\Grinding Gear Games\Path of Exile 2\logs\Client.txt")]
+    standalone = [*_registry_folder(r"Software\GrindingGearGames\Path of Exile 2", "InstallLocation"),
+                  Path(r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2"),
+                  Path(r"C:\Program Files\Grinding Gear Games\Path of Exile 2")]
+    candidates += [folder / "logs" / "Client.txt" for folder in standalone]
     found = [p for p in candidates if p.is_file()]
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
