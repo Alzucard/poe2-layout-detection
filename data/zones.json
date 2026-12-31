@@ -80,6 +80,9 @@
         },
         {
           "name": "Tree of Souls"
+        },
+        {
+          "name": "Dead Courier"
         }
       ]
     },
@@ -105,6 +108,9 @@
         },
         {
           "name": "Abandoned Stash"
+        },
+        {
+          "name": "Tarnished Skeletons"
         }
       ]
     },
@@ -138,6 +144,9 @@
         },
         {
           "name": "Ancient Ruin"
+        },
+        {
+          "name": "Knight's Grave"
         }
       ]
     },
@@ -154,6 +163,9 @@
         },
         {
           "name": "Forgotten Riches"
+        },
+        {
+          "name": "Rite of Blood"
         }
       ]
     },
@@ -170,6 +182,9 @@
         },
         {
           "name": "Haunted Treasure"
+        },
+        {
+          "name": "Embattled Trove"
         }
       ]
     },
@@ -221,6 +236,9 @@
         },
         {
           "name": "Una's Home"
+        },
+        {
+          "name": "The Winter Henge"
         }
       ]
     },
@@ -238,6 +256,9 @@
         },
         {
           "name": "Renly's Workshop"
+        },
+        {
+          "name": "Wraith's Balefire"
         }
       ]
     },
@@ -270,6 +291,9 @@
         },
         {
           "name": "Grotesque Altar"
+        },
+        {
+          "name": "The Fallen Altar"
         }
       ]
     }
@@ -318,7 +342,11 @@
       "connections": [
         "The Ardura Caravan"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Altar of Ascendancy"
+        }
+      ]
     },
     {
       "name": "Mawdun Quarry",
@@ -331,6 +359,9 @@
       "points_of_interest": [
         {
           "name": "Faridun War Cache"
+        },
+        {
+          "name": "Trained Beasts"
         }
       ]
     },
@@ -344,6 +375,9 @@
       "points_of_interest": [
         {
           "name": "Munitions Bunker"
+        },
+        {
+          "name": "Entombed Acolyte"
         }
       ]
     },
@@ -402,6 +436,9 @@
         },
         {
           "name": "Looted Vault"
+        },
+        {
+          "name": "Imperilled Merchant"
         }
       ]
     },
@@ -441,6 +478,9 @@
         },
         {
           "name": "The Water Goddess"
+        },
+        {
+          "name": "The Vestibule"
         }
       ]
     },
@@ -455,6 +495,12 @@
       "points_of_interest": [
         {
           "name": "Fossilised Memorial"
+        },
+        {
+          "name": "The Well of Souls"
+        },
+        {
+          "name": "Mangling Grounds"
         }
       ]
     },
@@ -488,6 +534,9 @@
         },
         {
           "name": "Medallion (Offering to Amrit)"
+        },
+        {
+          "name": "Medallion"
         }
       ]
     },
@@ -501,6 +550,9 @@
       "points_of_interest": [
         {
           "name": "Dais of Reckoning"
+        },
+        {
+          "name": "Titan's Sword"
         }
       ]
     },
@@ -557,6 +609,9 @@
         },
         {
           "name": "Testament of Defiance"
+        },
+        {
+          "name": "Corpse Pit"
         }
       ]
     },
@@ -702,6 +757,9 @@
         },
         {
           "name": "Troubled Camp"
+        },
+        {
+          "name": "Ant's Nest"
         }
       ]
     },
@@ -830,6 +888,9 @@
         },
         {
           "name": "Shinies"
+        },
+        {
+          "name": "Parasite's Lair"
         }
       ]
     },
@@ -844,6 +905,9 @@
       "points_of_interest": [
         {
           "name": "The Aureaduct"
+        },
+        {
+          "name": "Molten Flow"
         }
       ]
     },
@@ -864,6 +928,9 @@
         },
         {
           "name": "Ancient Carving"
+        },
+        {
+          "name": "Entombed Acolyte"
         }
       ]
     },
@@ -908,6 +975,9 @@
         },
         {
           "name": "Azcapa's Quarters"
+        },
+        {
+          "name": "Trialmaster's Gift"
         }
       ]
     },
@@ -925,6 +995,9 @@
         },
         {
           "name": "Rejoice!"
+        },
+        {
+          "name": "Peculiar Fortunes"
         }
       ]
     },
@@ -978,7 +1051,20 @@
         "Kingsmarch",
         "Volcanic Warrens"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Primal Arena"
+        },
+        {
+          "name": "Wrecked Boat"
+        },
+        {
+          "name": "Abandoned Delving Site"
+        },
+        {
+          "name": "Beast Pen"
+        }
+      ]
     },
     {
       "name": "Volcanic Warrens",
@@ -987,7 +1073,14 @@
       "connections": [
         "Isle of Kin"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Tyrant's Throne"
+        },
+        {
+          "name": "Volcanic Nest"
+        }
+      ]
     },
     {
       "name": "Kedge Bay",
@@ -997,7 +1090,17 @@
         "Kingsmarch",
         "Journey's End"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Corpse Nest"
+        },
+        {
+          "name": "Marooned Bathysphere"
+        },
+        {
+          "name": "Tidal Cay"
+        }
+      ]
     },
     {
       "name": "Journey's End",
@@ -1006,7 +1109,11 @@
       "connections": [
         "Kedge Bay"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Captain's Chair"
+        }
+      ]
     },
     {
       "name": "Whakapanu Island",
@@ -1016,7 +1123,20 @@
         "Kingsmarch",
         "Singing Caverns"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Shark Pit"
+        },
+        {
+          "name": "Crabshell Cavern"
+        },
+        {
+          "name": "Petrified Pirate"
+        },
+        {
+          "name": "Bloated Whale Carcass"
+        }
+      ]
     },
     {
       "name": "Singing Caverns",
@@ -1025,7 +1145,14 @@
       "connections": [
         "Whakapanu Island"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Chamber of Echoes"
+        },
+        {
+          "name": "Beckoning Clam"
+        }
+      ]
     },
     {
       "name": "Eye of Hinekora",
@@ -1045,7 +1172,14 @@
         "Eye of Hinekora",
         "Trial of the Ancestors"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Yama's Test"
+        },
+        {
+          "name": "Silent Hall"
+        }
+      ]
     },
     {
       "name": "Trial of the Ancestors",
@@ -1064,7 +1198,20 @@
         "Kingsmarch",
         "Solitary Confinement"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Armoury"
+        },
+        {
+          "name": "Forgotten Cells"
+        },
+        {
+          "name": "Torture Chamber"
+        },
+        {
+          "name": "The Chapel"
+        }
+      ]
     },
     {
       "name": "Solitary Confinement",
@@ -1073,7 +1220,11 @@
       "connections": [
         "Abandoned Prison"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Ichor of Isolation"
+        }
+      ]
     },
     {
       "name": "Shrike Island",
@@ -1082,7 +1233,11 @@
       "connections": [
         "Kingsmarch"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Corrupted Nests"
+        }
+      ]
     },
     {
       "name": "Arastas",
@@ -1111,6 +1266,11 @@
       "connections": [
         "Kingsmarch",
         "Arastas"
+      ],
+      "points_of_interest": [
+        {
+          "name": "The Precursor Forge"
+        }
       ]
     },
     {
@@ -1130,7 +1290,14 @@
       "connections": [
         "Ngakanu"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Sacred Interior"
+        },
+        {
+          "name": "Meeting House"
+        }
+      ]
     },
     {
       "name": "Plunder's Point",
@@ -1160,7 +1327,17 @@
         "Kingsmarch",
         "The Hideaway"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Twilight Watchpost"
+        },
+        {
+          "name": "Naval Boatshed"
+        },
+        {
+          "name": "The Fair Marylene"
+        }
+      ]
     },
     {
       "name": "The Hideaway",
@@ -1180,7 +1357,20 @@
         "The Hideaway",
         "The Cisterns"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Orphanage"
+        },
+        {
+          "name": "The Fallen Sister"
+        },
+        {
+          "name": "Wretched Men"
+        },
+        {
+          "name": "Stolen Fineries"
+        }
+      ]
     },
     {
       "name": "The Cisterns",
@@ -1190,7 +1380,23 @@
         "Slums of Theopolis",
         "Plaza of Patrons"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Rafe's Stash"
+        },
+        {
+          "name": "Foul Oubliette"
+        },
+        {
+          "name": "Obscure Filth"
+        },
+        {
+          "name": "Smugglers' Stash"
+        },
+        {
+          "name": "The Waterwheel"
+        }
+      ]
     },
     {
       "name": "Den of Pleasure",
@@ -1200,7 +1406,14 @@
         "Fallen Estates",
         "The Undercroft"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Stage of Debauchery"
+        },
+        {
+          "name": "Madam's Quarters"
+        }
+      ]
     },
     {
       "name": "Plaza of Patrons",
@@ -1211,7 +1424,14 @@
         "The Grand Arena",
         "Eternal Pantheon"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Fountain of Rot"
+        },
+        {
+          "name": "Sculptor's Courtyard"
+        }
+      ]
     },
     {
       "name": "The Grand Arena",
@@ -1220,7 +1440,17 @@
       "connections": [
         "Plaza of Patrons"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Champion"
+        },
+        {
+          "name": "Cassius"
+        },
+        {
+          "name": "Caged Beasts"
+        }
+      ]
     },
     {
       "name": "Eternal Pantheon",
@@ -1230,7 +1460,17 @@
         "Plaza of Patrons",
         "The Hallowed Tombs"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Temple of Wealth"
+        },
+        {
+          "name": "Shrine of the Dark Brother"
+        },
+        {
+          "name": "Virtuous Statues"
+        }
+      ]
     },
     {
       "name": "The Hallowed Tombs",
@@ -1241,7 +1481,17 @@
         "Gardens of Cecilia",
         "Blighted Crypt"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Groundskeeper's Cottage"
+        },
+        {
+          "name": "Noble Gravestones"
+        },
+        {
+          "name": "Ichor of Isolation"
+        }
+      ]
     },
     {
       "name": "Blighted Crypt",
@@ -1250,7 +1500,17 @@
       "connections": [
         "The Hallowed Tombs"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Plagued Core"
+        },
+        {
+          "name": "Luminous Nest"
+        },
+        {
+          "name": "Guarded Tombs"
+        }
+      ]
     },
     {
       "name": "Gardens of Cecilia",
@@ -1260,7 +1520,20 @@
         "The Hallowed Tombs",
         "Fallen Estates"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Paintress"
+        },
+        {
+          "name": "Hedge Maze"
+        },
+        {
+          "name": "Abundant Greenery"
+        },
+        {
+          "name": "Chess Board"
+        }
+      ]
     },
     {
       "name": "Fallen Estates",
@@ -1271,7 +1544,14 @@
         "Estate of the High Templar",
         "Den of Pleasure"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Barren Courtyard"
+        },
+        {
+          "name": "Wine Cellar"
+        }
+      ]
     },
     {
       "name": "Estate of the High Templar",
@@ -1281,7 +1561,20 @@
         "Fallen Estates",
         "The Undercroft"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Dining Hall"
+        },
+        {
+          "name": "Gemcutting Device"
+        },
+        {
+          "name": "Bedchamber"
+        },
+        {
+          "name": "Flaunted Wealth"
+        }
+      ]
     },
     {
       "name": "The Undercroft",
@@ -1292,7 +1585,20 @@
         "Cradle of the Nine",
         "Den of Pleasure"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Shuddering Pit"
+        },
+        {
+          "name": "Makeshift Prison"
+        },
+        {
+          "name": "Pottery Storage"
+        },
+        {
+          "name": "Forbidden Treasure"
+        }
+      ]
     },
     {
       "name": "Cradle of the Nine",
@@ -1302,7 +1608,20 @@
         "The Undercroft",
         "The Procession Hall"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Ceremonial Hall"
+        },
+        {
+          "name": "Headmaster's Office"
+        },
+        {
+          "name": "Private Study"
+        },
+        {
+          "name": "The Library"
+        }
+      ]
     },
     {
       "name": "The Procession Hall",
@@ -1312,7 +1631,17 @@
         "Cradle of the Nine",
         "Noble Terraces"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Pulpit of Tomorrow"
+        },
+        {
+          "name": "Display of Heresy"
+        },
+        {
+          "name": "Ornate Reserves"
+        }
+      ]
     },
     {
       "name": "Noble Terraces",
@@ -1322,7 +1651,14 @@
         "The Procession Hall",
         "Square of the Saviour"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Gatehouse"
+        },
+        {
+          "name": "Auspicious Toll"
+        }
+      ]
     },
     {
       "name": "Square of the Saviour",
@@ -1331,7 +1667,14 @@
       "connections": [
         "Noble Terraces"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "The Saviour"
+        },
+        {
+          "name": "Twilight Tithings"
+        }
+      ]
     }
   ],
   "Act6": [
@@ -1365,7 +1708,14 @@
       "connections": [
         "Corrupted Expanse"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Dream of Worship"
+        },
+        {
+          "name": "Asala's Ambition"
+        }
+      ]
     },
     {
       "name": "Doryani's Dream",
@@ -1374,7 +1724,11 @@
       "connections": [
         "Corrupted Expanse"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Dream of Eternity"
+        }
+      ]
     },
     {
       "name": "Tavakai's Dream",
@@ -1383,7 +1737,11 @@
       "connections": [
         "Corrupted Expanse"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Dream of Legacy"
+        }
+      ]
     },
     {
       "name": "Oriana's Dream",
@@ -1393,7 +1751,11 @@
         "Corrupted Expanse",
         "Domain of the Beast"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Church of the Fractured"
+        }
+      ]
     },
     {
       "name": "Domain of the Beast",
@@ -1413,7 +1775,11 @@
         "Domain of the Beast",
         "The Ziggurat Refuge"
       ],
-      "points_of_interest": []
+      "points_of_interest": [
+        {
+          "name": "Bringer of the End"
+        }
+      ]
     }
   ]
 }

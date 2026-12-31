@@ -15,6 +15,8 @@ next release (see "Releases" in the README).
   Root Hollow, Trial of the Sekhemas, The Temple of Chaos and Library of Kamasa, and gates the game lists that were
   missing. The Dreadnought and Dreadnought Vanguard are now The Dreadnought's Wake and Dreadnought, as in 1.0. The
   towns of Acts 5 and 6 and The Ziggurat Refuge count as towns.
+- 110 more points of interest in `data/zones.json` (map labels from poe2db.tw and Exile UI), most of them in Acts 4, 5
+  and 6, so their labels are read and saved with new runs.
 - The game log is found when the standalone game is installed in a folder of your choice (like `D:\POE2`). Before,
   only Steam libraries and `C:\Program Files` were searched, so no zone was detected, or an old Steam install's log
   was followed.
